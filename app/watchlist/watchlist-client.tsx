@@ -1,22 +1,184 @@
 'use client';
 
 import Link from 'next/link';
-import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Loader2, Star, Trash2 } from 'lucide-react';
 
 import { PageShell } from '@/components/page-shell';
-import { useMovieOrbitState } from '@/components/movie-orbit-state';
+import {
+  type WatchStatus,
+  type WatchlistItem,
+  useMovieOrbitState,
+} from '@/components/movie-orbit-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { WATCH_STATUS_LABELS, WATCH_STATUSES } from '@/lib/watchlist';
 
-function formatRuntime(runtime: number) {
+function formatRuntime(runtime: number | null) {
   if (!runtime) return 'Runtime unknown';
   const hours = Math.floor(runtime / 60);
   const minutes = runtime % 60;
   return `${hours}h ${minutes.toString().padStart(2, '0')}m`;
+}
+
+type UpdateWatchlist = (
+  id: number,
+  patch: { status?: WatchStatus; notes?: string },
+) => Promise<{ ok: boolean; message: string }>;
+
+type RemoveWatchlist = (
+  id: number,
+) => Promise<{ ok: boolean; message: string }>;
+
+function WatchlistCard({
+  movie,
+  canStartParty,
+  onUpdate,
+  onRemove,
+}: {
+  movie: WatchlistItem;
+  canStartParty: boolean;
+  onUpdate: UpdateWatchlist;
+  onRemove: RemoveWatchlist;
+}) {
+  const [notesDraft, setNotesDraft] = useState(movie.notes);
+  const [busy, setBusy] = useState<'status' | 'notes' | 'remove' | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  async function handleStatusChange(status: WatchStatus) {
+    setBusy('status');
+    const result = await onUpdate(movie.id, { status });
+    setBusy(null);
+    setFeedback(result.message);
+  }
+
+  async function handleSaveNotes() {
+    setBusy('notes');
+    const result = await onUpdate(movie.id, { notes: notesDraft });
+    setBusy(null);
+    setFeedback(result.message);
+  }
+
+  async function handleRemove() {
+    setBusy('remove');
+    const result = await onRemove(movie.id);
+    setBusy(null);
+    setFeedback(result.message);
+  }
+
+  return (
+    <Card className='overflow-hidden border-white/10 bg-slate-950/85 text-white'>
+      <div className='aspect-[16/10] bg-slate-900'>
+        {movie.posterPath ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`}
+            alt={movie.title}
+            className='h-full w-full object-cover'
+          />
+        ) : null}
+      </div>
+      <CardContent className='space-y-4 p-4'>
+        <div className='flex items-start justify-between gap-3'>
+          <div>
+            <Link
+              href={`/movie/${movie.id}`}
+              className='text-lg font-semibold leading-tight hover:text-cyan-200'
+            >
+              {movie.title}
+            </Link>
+            <p className='text-xs text-slate-400'>
+              {formatRuntime(movie.runtimeMinutes)}
+              {movie.genres.length
+                ? ` · ${movie.genres
+                    .slice(0, 2)
+                    .map((genre) => genre.name)
+                    .join(', ')}`
+                : ''}
+            </p>
+          </div>
+          <Badge variant='accent'>{WATCH_STATUS_LABELS[movie.status]}</Badge>
+        </div>
+
+        <div className='flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-3 py-2'>
+          <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
+            Your rating
+          </span>
+          <span className='inline-flex items-center gap-1 text-sm text-amber-200'>
+            <Star className='h-3.5 w-3.5 fill-current' />
+            {movie.myRating === null ? 'Not rated' : `${movie.myRating} / 10`}
+          </span>
+        </div>
+
+        <div className='space-y-3'>
+          <Select
+            value={movie.status}
+            disabled={busy !== null}
+            onChange={(event) =>
+              void handleStatusChange(event.target.value as WatchStatus)
+            }
+          >
+            {WATCH_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {WATCH_STATUS_LABELS[status]}
+              </option>
+            ))}
+          </Select>
+
+          <Textarea
+            value={notesDraft}
+            maxLength={2000}
+            disabled={busy !== null}
+            onChange={(event) => setNotesDraft(event.target.value)}
+            placeholder='Private notes: where you paused, who recommended it, and so on.'
+          />
+
+          <div className='flex flex-wrap gap-2'>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              onClick={() => void handleSaveNotes()}
+              disabled={busy !== null || notesDraft === movie.notes}
+            >
+              {busy === 'notes' ? 'Saving...' : 'Save notes'}
+            </Button>
+            <Link
+              href={`/movie/${movie.id}`}
+              className='inline-flex h-9 items-center justify-center rounded-full border border-cyan-300/20 bg-cyan-500/10 px-4 text-sm text-cyan-100 transition hover:bg-cyan-500/15'
+            >
+              {movie.myRating === null ? 'Rate & review' : 'Edit review'}
+            </Link>
+            {canStartParty ? (
+              <Link
+                href={`/party?movieId=${movie.id}`}
+                className='inline-flex h-9 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-sm text-slate-200 transition hover:bg-white/10'
+              >
+                Start party
+              </Link>
+            ) : null}
+            <Button
+              type='button'
+              variant='ghost'
+              size='sm'
+              onClick={() => void handleRemove()}
+              disabled={busy !== null}
+            >
+              <Trash2 className='h-4 w-4' />
+              Remove
+            </Button>
+          </div>
+
+          {feedback ? (
+            <p className='text-xs text-slate-400'>{feedback}</p>
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function WatchlistClient() {
@@ -24,11 +186,13 @@ export function WatchlistClient() {
     state,
     updateWatchlistItem,
     removeWatchlistItem,
-    flagReview,
     watchedCount,
     watchingCount,
     planCount,
     averageRating,
+    watchlistLoading,
+    watchlistError,
+    refreshWatchlist,
   } = useMovieOrbitState();
 
   if (!state.isAuthenticated) {
@@ -36,7 +200,7 @@ export function WatchlistClient() {
       <PageShell
         eyebrow='Watchlist'
         title='Sign in to keep your watchlist synced.'
-        description='Your tracked movies, ratings, and reviews live behind your account instead of exposed as a public toggle.'
+        description='Your tracked movies and notes live behind your account instead of inside this browser.'
       >
         <div className='grid gap-4 lg:grid-cols-[0.95fr,1.05fr]'>
           <Card className='border-white/10 bg-slate-950/85 text-white'>
@@ -47,7 +211,7 @@ export function WatchlistClient() {
               </p>
               <div className='flex flex-wrap gap-3'>
                 <Link
-                  href='/login'
+                  href='/login?next=%2Fwatchlist'
                   className='inline-flex h-10 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-sm text-white transition hover:bg-white/10'
                 >
                   Log in
@@ -68,8 +232,8 @@ export function WatchlistClient() {
                 Clean sync
               </p>
               <p className='text-sm leading-6 text-slate-300'>
-                Your watch history, ratings, and notes stay private and synced
-                to your profile.
+                Your watch history, ratings, reviews and notes stay private and
+                synced to your profile.
               </p>
               <p className='text-sm text-slate-400'>
                 No oversized panels, no clutter, just a focused account flow.
@@ -85,7 +249,7 @@ export function WatchlistClient() {
     <PageShell
       eyebrow='Watchlist'
       title='Your tracked movies, in a clean card layout.'
-      description='Update statuses, ratings, and reviews without cramming everything into a single endless dashboard.'
+      description='Update statuses, notes and ratings without cramming everything into a single endless dashboard.'
     >
       <div className='grid gap-6 xl:grid-cols-[minmax(0,1fr),280px]'>
         <section className='space-y-4'>
@@ -109,108 +273,46 @@ export function WatchlistClient() {
             ))}
           </div>
 
-          {state.watchlist.length === 0 ? (
+          {watchlistLoading ? (
+            <Card className='border-white/10 bg-slate-950/85 text-white'>
+              <CardContent className='flex items-center gap-2 p-6 text-sm text-slate-300'>
+                <Loader2 className='h-4 w-4 animate-spin' />
+                Loading your watchlist...
+              </CardContent>
+            </Card>
+          ) : watchlistError ? (
+            <Card className='border-rose-400/20 bg-rose-500/5 text-rose-100'>
+              <CardContent className='space-y-3 p-6 text-sm'>
+                <p>{watchlistError}</p>
+                <Button
+                  type='button'
+                  variant='secondary'
+                  onClick={() => void refreshWatchlist()}
+                >
+                  Try again
+                </Button>
+              </CardContent>
+            </Card>
+          ) : state.watchlist.length === 0 ? (
             <Card className='border-white/10 bg-slate-950/85 text-white'>
               <CardContent className='p-6 text-sm text-slate-300'>
-                Your watchlist is empty. Go to Browse and save a movie to start
-                tracking.
+                Your watchlist is empty. Go to{' '}
+                <Link href='/browse' className='text-cyan-200 underline'>
+                  Browse
+                </Link>{' '}
+                and save a movie to start tracking.
               </CardContent>
             </Card>
           ) : (
             <div className='grid gap-4 md:grid-cols-2 2xl:grid-cols-3'>
               {state.watchlist.map((movie) => (
-                <Card
-                  key={movie.id}
-                  className='overflow-hidden border-white/10 bg-slate-950/85 text-white'
-                >
-                  <div className='aspect-[16/10] bg-slate-900'>
-                    {movie.posterPath ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={`https://image.tmdb.org/t/p/w342${movie.posterPath}`}
-                        alt={movie.title}
-                        className='h-full w-full object-cover'
-                      />
-                    ) : null}
-                  </div>
-                  <CardContent className='space-y-4 p-4'>
-                    <div>
-                      <h2 className='text-lg font-semibold leading-tight'>
-                        {movie.title}
-                      </h2>
-                      <p className='text-xs text-slate-400'>
-                        {movie.releaseDate || 'Unknown release date'} ·{' '}
-                        {formatRuntime(movie.runtime)}
-                      </p>
-                    </div>
-                    <Badge variant='accent'>
-                      {movie.status.replaceAll('_', ' ')}
-                    </Badge>
-                    <div className='space-y-3'>
-                      <Select
-                        value={movie.status}
-                        onChange={(event) =>
-                          updateWatchlistItem(movie.id, {
-                            status: event.target.value as
-                              | 'watched'
-                              | 'watching'
-                              | 'plan_to_watch',
-                          })
-                        }
-                      >
-                        <option value='plan_to_watch'>Plan to watch</option>
-                        <option value='watching'>Watching</option>
-                        <option value='watched'>Watched</option>
-                      </Select>
-                      <Input
-                        type='number'
-                        min='0'
-                        max='10'
-                        step='0.5'
-                        value={movie.ratingDraft}
-                        onChange={(event) =>
-                          updateWatchlistItem(movie.id, {
-                            ratingDraft: Number(event.target.value),
-                          })
-                        }
-                      />
-                      <Textarea
-                        value={movie.review}
-                        onChange={(event) =>
-                          updateWatchlistItem(movie.id, {
-                            review: event.target.value,
-                          })
-                        }
-                        placeholder='Write a quick review or reminder.'
-                      />
-                    </div>
-                    <div className='flex flex-wrap gap-2'>
-                      {state.role === 'user' ? (
-                        <Link
-                          href={`/party?movieId=${movie.id}`}
-                          className='inline-flex h-10 items-center justify-center rounded-full border border-cyan-300/20 bg-cyan-500/10 px-4 text-sm text-cyan-100 transition hover:bg-cyan-500/15'
-                        >
-                          Start party
-                        </Link>
-                      ) : null}
-                      <Button
-                        type='button'
-                        variant='secondary'
-                        onClick={() => flagReview(movie)}
-                      >
-                        Flag review
-                      </Button>
-                      <Button
-                        type='button'
-                        variant='ghost'
-                        onClick={() => removeWatchlistItem(movie.id)}
-                      >
-                        <Trash2 className='h-4 w-4' />
-                        Remove
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
+                <WatchlistCard
+                  key={`${movie.id}:${movie.notes}`}
+                  movie={movie}
+                  canStartParty={state.role === 'user'}
+                  onUpdate={updateWatchlistItem}
+                  onRemove={removeWatchlistItem}
+                />
               ))}
             </div>
           )}
@@ -223,10 +325,10 @@ export function WatchlistClient() {
                 Rating average
               </p>
               <p className='text-4xl font-semibold'>
-                {averageRating.toFixed(1)}
+                {averageRating > 0 ? averageRating.toFixed(1) : '—'}
               </p>
               <p className='text-sm text-slate-300'>
-                Use the cards on the left to keep your progress current.
+                Based on the ratings you published for your tracked movies.
               </p>
             </CardContent>
           </Card>
@@ -234,9 +336,9 @@ export function WatchlistClient() {
           <Card className='border-white/10 bg-slate-950/85 text-white'>
             <CardContent className='space-y-3 p-5 text-sm text-slate-300'>
               <p className='font-medium text-white'>Watchlist workflow</p>
-              <p>1. Search a movie on Browse.</p>
-              <p>2. Track it and move status as you watch.</p>
-              <p>3. Add a review and flag it if needed.</p>
+              <p>1. Add a movie from Browse or its detail page.</p>
+              <p>2. Move its status as you watch.</p>
+              <p>3. Rate and review from the movie page; notes stay on this card.</p>
             </CardContent>
           </Card>
         </aside>

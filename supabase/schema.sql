@@ -219,3 +219,20 @@ alter publication supabase_realtime add table
 
 -- 5. AFTER YOU SIGN UP IN THE APP, PROMOTE YOURSELF (edit email, run separately):
 -- update public.profiles set role = 'admin' where email = 'YOUR_EMAIL@example.com';
+grant usage on schema public to anon, authenticated;
+
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.watchlist_items to authenticated;
+grant select on public.reviews to anon, authenticated;
+grant insert, update, delete on public.reviews to authenticated;
+grant select, update on public.watch_rooms to authenticated;
+grant select, delete on public.room_members to authenticated;
+grant select, insert, delete on public.room_nominations to authenticated;
+grant select, insert, update, delete on public.room_votes to authenticated;
+
+grant execute on function
+  public.is_staff(), public.is_room_member(uuid), public.is_room_open(uuid)
+  to anon, authenticated;
+grant execute on function
+  public.set_my_plan(text), public.create_room(text), public.join_room(text)
+  to authenticated;

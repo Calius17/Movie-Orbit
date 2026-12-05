@@ -32,7 +32,6 @@ export function DashboardClient() {
     dismissNotification,
     clearNotifications,
     homeRecommendations,
-    openTickets,
   } = useMovieOrbitState();
   const isStaff = state.role === 'admin' || state.role === 'moderator';
   const isAdmin = state.role === 'admin';
@@ -84,8 +83,8 @@ export function DashboardClient() {
             <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
               {[
                 {
-                  label: 'Open reports',
-                  value: openTickets,
+                  label: 'Tracked titles',
+                  value: state.watchlist.length,
                   icon: ClipboardList,
                 },
                 {

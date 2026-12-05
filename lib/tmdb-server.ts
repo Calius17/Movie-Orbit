@@ -10,6 +10,19 @@ export type TmdbMovie = {
   genre_ids: number[];
 };
 
+export type TmdbMovieDetails = {
+  id: number;
+  title: string;
+  overview: string;
+  backdrop_path: string | null;
+  poster_path: string | null;
+  release_date: string;
+  vote_average: number;
+  runtime: number;
+  genres: { id: number; name: string }[];
+  tagline: string;
+};
+
 export type TmdbCollection = {
   title: string;
   href: string;
@@ -62,6 +75,54 @@ async function fetchTmdb(
 
   const payload = (await response.json()) as TmdbResponse;
   return (payload.results ?? []).filter((movie) => movie.title);
+}
+
+export async function getTmdbMovieDetails(
+  movieId: number,
+): Promise<TmdbMovieDetails> {
+  const { apiKey, bearerToken } = getTmdbCredentials();
+
+  if (!apiKey && !bearerToken) {
+    throw new Error(
+      'TMDB credentials are missing. Set TMDB_API_KEY or TMDB_BEARER_TOKEN.',
+    );
+  }
+
+  const url = new URL(`https://api.themoviedb.org/3/movie/${movieId}`);
+  if (apiKey) {
+    url.searchParams.set('api_key', apiKey);
+  }
+  url.searchParams.set('language', 'en-US');
+
+  const response = await fetch(url.toString(), {
+    headers: {
+      Accept: 'application/json',
+      ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+    },
+    next: { revalidate: 3600 },
+  });
+
+  if (!response.ok) {
+    throw new Error('Could not load movie details from TMDB.');
+  }
+
+  const movie = (await response.json()) as Partial<TmdbMovieDetails>;
+  if (!movie.id || !movie.title) {
+    throw new Error('TMDB returned incomplete movie details.');
+  }
+
+  return {
+    id: movie.id,
+    title: movie.title,
+    overview: movie.overview ?? '',
+    backdrop_path: movie.backdrop_path ?? null,
+    poster_path: movie.poster_path ?? null,
+    release_date: movie.release_date ?? '',
+    vote_average: movie.vote_average ?? 0,
+    runtime: movie.runtime ?? 0,
+    genres: Array.isArray(movie.genres) ? movie.genres : [],
+    tagline: movie.tagline ?? '',
+  };
 }
 
 export async function getHomeCollections() {

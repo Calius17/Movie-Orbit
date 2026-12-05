@@ -3,6 +3,7 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -21,25 +22,14 @@ import type {
   Role,
   SessionProfile,
 } from '@/lib/types';
+import {
+  type WatchStatus,
+  type WatchlistItem,
+  type WatchlistItemDto,
+  toWatchlistItem,
+} from '@/lib/watchlist';
 
-export type { PlanTier, Role };
-
-type WatchStatus = 'watched' | 'watching' | 'plan_to_watch';
-type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
-
-type DetailedMovie = MovieResult & {
-  runtime: number;
-  genres: { id: number; name: string }[];
-  tagline: string;
-};
-
-export type WatchlistItem = DetailedMovie & {
-  status: WatchStatus;
-  ratingDraft: number;
-  review: string;
-  note: string;
-  addedAt: number;
-};
+export type { PlanTier, Role, WatchStatus, WatchlistItem };
 
 export type UserNotification = {
   id: string;
@@ -76,14 +66,6 @@ export type WatchParty = {
   createdAt: number;
 };
 
-export type ModerationTicket = {
-  id: string;
-  movieName: string;
-  issue: string;
-  status: TicketStatus;
-  createdAt: number;
-};
-
 type DashboardState = {
   isAuthenticated: boolean;
   userId: string;
@@ -92,7 +74,6 @@ type DashboardState = {
   role: Role;
   plan: PlanTier;
   watchlist: WatchlistItem[];
-  tickets: ModerationTicket[];
 };
 
 export type ManagedAccount = {
@@ -103,8 +84,6 @@ export type ManagedAccount = {
   plan: PlanTier;
   createdAt: number;
 };
-
-type AccountData = Pick<DashboardState, 'watchlist' | 'tickets'>;
 
 type CreateWatchPartyInput = {
   movieId: number | null;
@@ -132,64 +111,10 @@ const defaultState: DashboardState = {
   role: 'user',
   plan: 'free',
   watchlist: [],
-  tickets: [],
 };
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
-}
-
-function loadAccountDataMap(): Record<string, AccountData> {
-  if (typeof window === 'undefined') {
-    return {};
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(ACCOUNT_DATA_KEY);
-    if (!rawValue) {
-      return {};
-    }
-
-    const parsed = JSON.parse(rawValue) as Record<string, Partial<AccountData>>;
-    return Object.fromEntries(
-      Object.entries(parsed).map(([email, data]) => [
-        normalizeEmail(email),
-        {
-          watchlist: Array.isArray(data.watchlist) ? data.watchlist : [],
-          tickets: Array.isArray(data.tickets) ? data.tickets : [],
-        },
-      ]),
-    );
-  } catch {
-    return {};
-  }
-}
-
-function saveAccountDataMap(map: Record<string, AccountData>) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(ACCOUNT_DATA_KEY, JSON.stringify(map));
-}
-
-function getAccountData(email: string): AccountData {
-  const normalizedEmail = normalizeEmail(email);
-  const accountDataMap = loadAccountDataMap();
-
-  return (
-    accountDataMap[normalizedEmail] ?? {
-      watchlist: [],
-      tickets: [],
-    }
-  );
-}
-
-function persistAccountData(email: string, data: AccountData) {
-  const normalizedEmail = normalizeEmail(email);
-  const accountDataMap = loadAccountDataMap();
-  accountDataMap[normalizedEmail] = data;
-  saveAccountDataMap(accountDataMap);
 }
 
 function loadWatchParties(): WatchParty[] {
@@ -369,13 +294,12 @@ function persistNotificationPrefs(email: string, prefs: NotificationPrefs) {
 
 function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
   const now = Date.now();
-  const planToWatch = watchlist.filter(
-    (item) => item.status === 'plan_to_watch',
-  );
+  const addedAt = (item: WatchlistItem) => new Date(item.addedAt).getTime();
+  const planToWatch = watchlist.filter((item) => item.status === 'plan');
   const watching = watchlist.filter((item) => item.status === 'watching');
   const watchedWithoutFeedback = watchlist.filter(
     (item) =>
-      item.status === 'watched' && item.ratingDraft <= 0 && !item.review.trim(),
+      item.status === 'watched' && item.myRating === null && !item.notes.trim(),
   );
 
   const notifications: UserNotification[] = [];
@@ -385,26 +309,26 @@ function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
       id: `plan-count-${planToWatch.length}`,
       title: 'Plan-to-watch reminder',
       message: `You have ${planToWatch.length} movie${planToWatch.length === 1 ? '' : 's'} queued in Plan to watch.`,
-      createdAt: Math.max(...planToWatch.map((item) => item.addedAt)),
+      createdAt: Math.max(...planToWatch.map(addedAt)),
       actionHref: '/watchlist',
       actionLabel: 'Open watchlist',
     });
   }
 
   planToWatch
-    .filter((item) => now - item.addedAt >= 7 * 24 * 60 * 60 * 1000)
-    .sort((left, right) => left.addedAt - right.addedAt)
+    .filter((item) => now - addedAt(item) >= 7 * 24 * 60 * 60 * 1000)
+    .sort((left, right) => addedAt(left) - addedAt(right))
     .slice(0, 3)
     .forEach((item) => {
       const daysQueued = Math.floor(
-        (now - item.addedAt) / (24 * 60 * 60 * 1000),
+        (now - addedAt(item)) / (24 * 60 * 60 * 1000),
       );
 
       notifications.push({
         id: `plan-aged-${item.id}`,
         title: 'Movie waiting in your queue',
         message: `${item.title} has been in Plan to watch for ${daysQueued} days.`,
-        createdAt: item.addedAt,
+        createdAt: addedAt(item),
         actionHref: '/watchlist',
         actionLabel: 'Update status',
       });
@@ -415,7 +339,7 @@ function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
       id: `watching-count-${watching.length}`,
       title: 'Continue watching',
       message: `You are currently watching ${watching.length} movie${watching.length === 1 ? '' : 's'}.`,
-      createdAt: Math.max(...watching.map((item) => item.addedAt)),
+      createdAt: Math.max(...watching.map(addedAt)),
       actionHref: '/watchlist',
       actionLabel: 'Continue now',
     });
@@ -426,8 +350,8 @@ function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
       id: `rate-movie-${item.id}`,
       title: 'Add your rating',
       message: `You marked ${item.title} as watched. Add a rating or review to improve picks.`,
-      createdAt: item.addedAt,
-      actionHref: '/watchlist',
+      createdAt: addedAt(item),
+      actionHref: `/movie/${item.id}`,
       actionLabel: 'Rate movie',
     });
   });
@@ -437,7 +361,6 @@ function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
 
 function buildStateFromProfile(
   profile: SessionProfile | null,
-  accountData?: AccountData | null,
 ): DashboardState {
   if (!profile) {
     return defaultState;
@@ -451,8 +374,6 @@ function buildStateFromProfile(
     email: profile.email,
     role: profile.role,
     plan: profile.plan,
-    watchlist: accountData?.watchlist ?? defaultState.watchlist,
-    tickets: accountData?.tickets ?? defaultState.tickets,
   };
 }
 
@@ -529,7 +450,7 @@ function buildGenreIds(movies: WatchlistItem[]) {
       counts.set(
         genre.id,
         (counts.get(genre.id) ?? 0) +
-          (movie.ratingDraft >= 7 || movie.status === 'watched' ? 2 : 1),
+          ((movie.myRating ?? 0) >= 7 || movie.status === 'watched' ? 2 : 1),
       );
     });
   });
@@ -540,26 +461,12 @@ function buildGenreIds(movies: WatchlistItem[]) {
     .slice(0, 3);
 }
 
-async function fetchMovieDetails(movieId: number) {
-  const response = await fetch(`/api/tmdb/movie/${movieId}`);
-  const payload = (await response.json()) as Partial<DetailedMovie> & {
-    error?: string;
-  };
-
-  if (!response.ok) {
-    throw new Error(payload.error ?? 'Could not load movie details.');
-  }
-
-  return payload;
-}
-
 function useMovieOrbitStore(initialProfile: SessionProfile | null) {
   const [state, setState] = useState<DashboardState>(() =>
     buildStateFromProfile(initialProfile),
   );
   const [managedAccounts, setManagedAccounts] = useState<ManagedAccount[]>([]);
   const [mounted, setMounted] = useState(false);
-  const loadedAccountEmailRef = useRef<string | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
     string[]
@@ -571,12 +478,67 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
   const [homeRecommendations, setHomeRecommendations] = useState<
     HomeRecommendation[]
   >([]);
+  const [watchlistLoading, setWatchlistLoading] = useState(
+    Boolean(initialProfile),
+  );
+  const [watchlistError, setWatchlistError] = useState<string | null>(null);
+  const watchlistRequestRef = useRef(0);
+
+  const loadWatchlist = useCallback(async () => {
+    const requestId = ++watchlistRequestRef.current;
+    setWatchlistLoading(true);
+    setWatchlistError(null);
+
+    try {
+      const response = await fetch('/api/watchlist', { cache: 'no-store' });
+
+      if (watchlistRequestRef.current !== requestId) {
+        return;
+      }
+
+      if (response.status === 401) {
+        setState((current) => ({ ...current, watchlist: [] }));
+        return;
+      }
+
+      const payload = (await response.json()) as {
+        items?: WatchlistItemDto[];
+        error?: string;
+      };
+
+      if (watchlistRequestRef.current !== requestId) {
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(payload.error ?? 'Could not load your watchlist.');
+      }
+
+      setState((current) => ({
+        ...current,
+        watchlist: (payload.items ?? []).map(toWatchlistItem),
+      }));
+    } catch (error) {
+      if (watchlistRequestRef.current === requestId) {
+        setWatchlistError(
+          error instanceof Error
+            ? error.message
+            : 'Could not load your watchlist.',
+        );
+      }
+    } finally {
+      if (watchlistRequestRef.current === requestId) {
+        setWatchlistLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     // Remove legacy demo-auth records from browsers that used the old flow.
     window.localStorage.removeItem('movie-orbit-accounts');
     window.localStorage.removeItem('movie-orbit-pending-signup-plan');
     window.localStorage.removeItem('movie-orbit-dashboard-state');
+    window.localStorage.removeItem(ACCOUNT_DATA_KEY);
 
     setWatchParties(loadWatchParties());
     setHomeRecommendations(loadHomeRecommendations());
@@ -592,7 +554,6 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user) {
-        loadedAccountEmailRef.current = null;
         setState(defaultState);
         setManagedAccounts([]);
         return;
@@ -605,11 +566,7 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
       window.setTimeout(() => {
         void (async () => {
           const profile = await fetchSessionProfile(user);
-          const accountData = profile.email
-            ? getAccountData(profile.email)
-            : null;
-          loadedAccountEmailRef.current = profile.email || null;
-          setState(buildStateFromProfile(profile, accountData));
+          setState(buildStateFromProfile(profile));
         })();
       }, 0);
     });
@@ -624,23 +581,20 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
       return;
     }
 
-    if (!state.isAuthenticated || !state.email) {
-      loadedAccountEmailRef.current = null;
+    if (!state.isAuthenticated || !state.userId) {
+      watchlistRequestRef.current += 1;
+      setWatchlistLoading(false);
+      setWatchlistError(null);
+      setState((current) =>
+        current.watchlist.length === 0
+          ? current
+          : { ...current, watchlist: [] },
+      );
       return;
     }
 
-    if (loadedAccountEmailRef.current === state.email) {
-      return;
-    }
-
-    const accountData = getAccountData(state.email);
-    loadedAccountEmailRef.current = state.email;
-    setState((current) => ({
-      ...current,
-      watchlist: accountData.watchlist,
-      tickets: accountData.tickets,
-    }));
-  }, [mounted, state.isAuthenticated, state.email]);
+    void loadWatchlist();
+  }, [mounted, state.isAuthenticated, state.userId, loadWatchlist]);
 
   useEffect(() => {
     if (!mounted) {
@@ -692,21 +646,6 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
   }, [mounted, state.isAuthenticated, state.email]);
 
   useEffect(() => {
-    if (!mounted || !state.isAuthenticated || !state.email) {
-      return;
-    }
-
-    if (loadedAccountEmailRef.current !== state.email) {
-      return;
-    }
-
-    persistAccountData(state.email, {
-      watchlist: state.watchlist,
-      tickets: state.tickets,
-    });
-  }, [mounted, state]);
-
-  useEffect(() => {
     if (!mounted) {
       return;
     }
@@ -750,22 +689,20 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
     (item) => item.status === 'watching',
   ).length;
   const planCount = state.watchlist.filter(
-    (item) => item.status === 'plan_to_watch',
+    (item) => item.status === 'plan',
   ).length;
   const averageRating = useMemo(() => {
-    if (!state.watchlist.length) {
+    const rated = state.watchlist.filter(
+      (movie) => typeof movie.myRating === 'number',
+    );
+
+    if (!rated.length) {
       return 0;
     }
 
-    const total = state.watchlist.reduce(
-      (sum, movie) => sum + movie.ratingDraft,
-      0,
-    );
-    return total / state.watchlist.length;
+    const total = rated.reduce((sum, movie) => sum + (movie.myRating ?? 0), 0);
+    return total / rated.length;
   }, [state.watchlist]);
-  const openTickets = state.tickets.filter(
-    (ticket) => ticket.status === 'open',
-  ).length;
   const genreKey = useMemo(() => favoriteGenres.join(','), [favoriteGenres]);
   const generatedNotifications = useMemo(
     () => buildWatchlistNotifications(state.watchlist),
@@ -827,103 +764,146 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
     };
   }, [genreKey]);
 
-  async function addMovieToWatchlist(movie: MovieResult) {
+  function redirectToLogin() {
+    const next = `${window.location.pathname}${window.location.search}`;
+    window.location.href = `/login?next=${encodeURIComponent(next)}`;
+  }
+
+  async function addMovieToWatchlist(
+    movie: MovieResult,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!state.isAuthenticated) {
+      redirectToLogin();
+      return { ok: false, message: 'Log in to build your watchlist.' };
+    }
+
     const exists = state.watchlist.some((item) => item.id === movie.id);
     if (exists) {
       setNotification(`${movie.title} is already in your watchlist.`);
-      return;
+      return { ok: false, message: 'Already in your watchlist.' };
     }
 
     try {
-      setNotification(`Loading details for ${movie.title}...`);
-      const payload = await fetchMovieDetails(movie.id);
+      setNotification(`Adding ${movie.title}...`);
+      const response = await fetch('/api/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tmdbId: movie.id }),
+      });
 
-      const detailedMovie: WatchlistItem = {
-        id: movie.id,
-        title: movie.title,
-        releaseDate: movie.releaseDate,
-        rating: movie.rating,
-        posterPath: movie.posterPath,
-        overview: movie.overview,
-        runtime: payload.runtime ?? 0,
-        genres: payload.genres ?? [],
-        tagline: payload.tagline ?? '',
-        status: 'plan_to_watch',
-        ratingDraft: 0,
-        review: '',
-        note: '',
-        addedAt: Date.now(),
+      if (response.status === 401) {
+        redirectToLogin();
+        return { ok: false, message: 'Log in to build your watchlist.' };
+      }
+
+      const payload = (await response.json()) as {
+        item?: WatchlistItemDto;
+        error?: string;
       };
 
+      if (!response.ok || !payload.item) {
+        throw new Error(payload.error ?? 'Could not add this movie.');
+      }
+
+      const added = toWatchlistItem(payload.item);
+      setWatchlistError(null);
       setState((current) => ({
         ...current,
-        watchlist: [detailedMovie, ...current.watchlist],
+        watchlist: [added, ...current.watchlist],
       }));
       setNotification(`${movie.title} was added to your watchlist.`);
+      return { ok: true, message: 'Added to your watchlist.' };
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Unexpected error.';
+      setWatchlistError(message);
       setNotification(message);
+      return { ok: false, message };
     }
   }
 
-  function updateWatchlistItem(id: number, patch: Partial<WatchlistItem>) {
-    setState((current) => ({
-      ...current,
-      watchlist: current.watchlist.map((item) =>
-        item.id === id ? { ...item, ...patch } : item,
-      ),
-    }));
-  }
-
-  function removeWatchlistItem(id: number) {
-    setState((current) => ({
-      ...current,
-      watchlist: current.watchlist.filter((item) => item.id !== id),
-    }));
-  }
-
-  function flagReview(item: WatchlistItem) {
-    if (!item.review.trim()) {
-      setNotification('Add a review before flagging it for moderation.');
-      return;
+  async function updateWatchlistItem(
+    id: number,
+    patch: { status?: WatchStatus; notes?: string },
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!state.isAuthenticated) {
+      redirectToLogin();
+      return { ok: false, message: 'Log in to update your watchlist.' };
     }
 
-    const exists = state.tickets.some(
-      (ticket) =>
-        ticket.movieName === item.title &&
-        ticket.issue === 'Review flagged for moderation',
-    );
+    try {
+      const response = await fetch('/api/watchlist', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tmdbId: id, ...patch }),
+      });
 
-    if (exists) {
-      setNotification('This review is already in the moderation queue.');
-      return;
+      if (response.status === 401) {
+        redirectToLogin();
+        return { ok: false, message: 'Log in to update your watchlist.' };
+      }
+
+      const payload = (await response.json()) as {
+        item?: WatchlistItemDto;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.item) {
+        throw new Error(payload.error ?? 'Could not update this movie.');
+      }
+
+      const updated = toWatchlistItem(payload.item);
+      setWatchlistError(null);
+      setState((current) => ({
+        ...current,
+        watchlist: current.watchlist.map((item) =>
+          item.id === id ? updated : item,
+        ),
+      }));
+      return { ok: true, message: 'Watchlist updated.' };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unexpected error.';
+      setWatchlistError(message);
+      return { ok: false, message };
     }
-
-    setState((current) => ({
-      ...current,
-      tickets: [
-        {
-          id: crypto.randomUUID(),
-          movieName: item.title,
-          issue: 'Review flagged for moderation',
-          status: 'open',
-          createdAt: Date.now(),
-        },
-        ...current.tickets,
-      ],
-    }));
-
-    setNotification(`Review for ${item.title} moved to moderation.`);
   }
 
-  function updateTicketStatus(id: string, status: TicketStatus) {
-    setState((current) => ({
-      ...current,
-      tickets: current.tickets.map((ticket) =>
-        ticket.id === id ? { ...ticket, status } : ticket,
-      ),
-    }));
+  async function removeWatchlistItem(
+    id: number,
+  ): Promise<{ ok: boolean; message: string }> {
+    if (!state.isAuthenticated) {
+      redirectToLogin();
+      return { ok: false, message: 'Log in to update your watchlist.' };
+    }
+
+    try {
+      const response = await fetch(`/api/watchlist?tmdb_id=${id}`, {
+        method: 'DELETE',
+      });
+
+      if (response.status === 401) {
+        redirectToLogin();
+        return { ok: false, message: 'Log in to update your watchlist.' };
+      }
+
+      if (!response.ok && response.status !== 404) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? 'Could not remove this movie.');
+      }
+
+      setWatchlistError(null);
+      setState((current) => ({
+        ...current,
+        watchlist: current.watchlist.filter((item) => item.id !== id),
+      }));
+      return { ok: true, message: 'Removed from your watchlist.' };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unexpected error.';
+      setWatchlistError(message);
+      return { ok: false, message };
+    }
   }
 
   function createWatchParty(input: CreateWatchPartyInput) {
@@ -1264,9 +1244,7 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
 
     if (data.user) {
       const profile = await fetchSessionProfile(data.user);
-      const accountData = profile.email ? getAccountData(profile.email) : null;
-      loadedAccountEmailRef.current = profile.email || null;
-      setState(buildStateFromProfile(profile, accountData));
+      setState(buildStateFromProfile(profile));
     }
 
     return { ok: true, message: 'Signed in.' };
@@ -1331,9 +1309,7 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
 
     if (data.user) {
       const profile = await fetchSessionProfile(data.user);
-      const accountData = profile.email ? getAccountData(profile.email) : null;
-      loadedAccountEmailRef.current = profile.email || null;
-      setState(buildStateFromProfile(profile, accountData));
+      setState(buildStateFromProfile(profile));
     }
 
     return { ok: true, message: 'Account created.' };
@@ -1341,11 +1317,13 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
 
   async function signOut() {
     await supabase.auth.signOut();
-    loadedAccountEmailRef.current = null;
+    watchlistRequestRef.current += 1;
     setState(defaultState);
     setManagedAccounts([]);
     setDismissedNotificationIds([]);
     setLastNotificationSeenAt(0);
+    setWatchlistError(null);
+    setWatchlistLoading(false);
   }
 
   async function changePlan(plan: PlanTier) {
@@ -1402,7 +1380,9 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
     watchingCount,
     planCount,
     averageRating,
-    openTickets,
+    watchlistLoading,
+    watchlistError,
+    refreshWatchlist: loadWatchlist,
     homeRecommendations,
     managedAccounts,
     updateAccountRole,
@@ -1421,8 +1401,6 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
     addMovieToWatchlist,
     updateWatchlistItem,
     removeWatchlistItem,
-    flagReview,
-    updateTicketStatus,
   };
 }
 

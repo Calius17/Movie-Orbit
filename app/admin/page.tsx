@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Flag, ShieldCheck, Users } from 'lucide-react';
+import { Film, ShieldCheck, Users } from 'lucide-react';
 
+import { AdminReviewsPanel } from '@/components/admin-reviews';
 import { PageShell } from '@/components/page-shell';
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
 import { Badge } from '@/components/ui/badge';
@@ -15,13 +16,10 @@ import { Textarea } from '@/components/ui/textarea';
 export default function AdminPage() {
   const {
     state,
-    updateTicketStatus,
-    openTickets,
     homeRecommendations,
     addHomeRecommendation,
     removeHomeRecommendation,
   } = useMovieOrbitState();
-  const tickets = state.tickets;
   const isStaff = state.role === 'admin' || state.role === 'moderator';
   const [titleInput, setTitleInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
@@ -47,12 +45,12 @@ export default function AdminPage() {
         <Card className='border-white/10 bg-slate-950/85 text-white'>
           <CardContent className='space-y-4 p-6'>
             <p className='text-sm leading-7 text-slate-300'>
-              Sign in with an admin or moderator account to manage reports and
+              Sign in with an admin or moderator account to manage reviews and
               moderation.
             </p>
             <div className='flex flex-wrap gap-3'>
               <Link
-                href='/login'
+                href='/login?next=%2Fadmin'
                 className='inline-flex h-11 items-center justify-center rounded-full border border-white/10 bg-white/5 px-5 text-sm text-white transition hover:bg-white/10'
               >
                 Log in
@@ -107,13 +105,9 @@ export default function AdminPage() {
           className='grid gap-4 sm:grid-cols-2 xl:grid-cols-1'
         >
           {[
-            { label: 'Open reports', value: openTickets, icon: Flag },
+            { label: 'Homepage picks', value: homeRecommendations.length, icon: ShieldCheck },
+            { label: 'Tracked titles', value: state.watchlist.length, icon: Film },
             { label: 'Current role', value: state.role, icon: Users },
-            {
-              label: 'Homepage picks',
-              value: homeRecommendations.length,
-              icon: ShieldCheck,
-            },
           ].map((item) => (
             <Card
               key={item.label}
@@ -218,76 +212,9 @@ export default function AdminPage() {
             </CardContent>
           </Card>
 
-          <Card
-            id='moderation-queue'
-            className='border-white/10 bg-slate-950/85 text-white'
-          >
-            <CardContent className='space-y-4 p-5'>
-              <div className='flex items-center justify-between'>
-                <h2 className='text-lg font-semibold'>Review queue</h2>
-                <Badge variant='secondary'>{tickets.length}</Badge>
-              </div>
-              {tickets.length === 0 ? (
-                <p className='rounded-2xl border border-dashed border-white/10 bg-white/5 p-4 text-sm text-slate-300'>
-                  Flag a review from the watchlist page to populate the
-                  moderation queue.
-                </p>
-              ) : (
-                <div className='space-y-3'>
-                  {tickets.map((ticket) => (
-                    <div
-                      key={ticket.id}
-                      className='rounded-3xl border border-white/10 bg-white/5 p-4'
-                    >
-                      <div className='flex items-start justify-between gap-3'>
-                        <div>
-                          <p className='font-semibold text-white'>
-                            {ticket.movieName}
-                          </p>
-                          <p className='text-sm text-slate-400'>
-                            {ticket.issue}
-                          </p>
-                        </div>
-                        <Badge
-                          variant={
-                            ticket.status === 'resolved'
-                              ? 'success'
-                              : ticket.status === 'open'
-                                ? 'warning'
-                                : 'secondary'
-                          }
-                        >
-                          {ticket.status.replace('_', ' ')}
-                        </Badge>
-                      </div>
-                      <div className='mt-3 flex flex-wrap gap-2'>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='secondary'
-                          onClick={() =>
-                            updateTicketStatus(ticket.id, 'in_progress')
-                          }
-                        >
-                          Mark working
-                        </Button>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='outline'
-                          onClick={() =>
-                            updateTicketStatus(ticket.id, 'resolved')
-                          }
-                        >
-                          Resolve
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <div id='moderation-queue'>
+            <AdminReviewsPanel />
+          </div>
         </div>
       </div>
     </PageShell>

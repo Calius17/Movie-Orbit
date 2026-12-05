@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Flag, ShieldCheck, Users } from 'lucide-react';
+import { Film, ShieldCheck, Users } from 'lucide-react';
 
 import { PageShell } from '@/components/page-shell';
 import {
@@ -16,7 +16,6 @@ import { Card, CardContent } from '@/components/ui/card';
 export default function AdminOverviewPage() {
   const {
     state,
-    openTickets,
     homeRecommendations,
     managedAccounts,
     updateAccountRole,
@@ -102,7 +101,7 @@ export default function AdminOverviewPage() {
     >
       <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
         {[
-          { label: 'Open reports', value: openTickets, icon: Flag },
+          { label: 'Tracked titles', value: state.watchlist.length, icon: Film },
           {
             label: 'Homepage picks',
             value: homeRecommendations.length,

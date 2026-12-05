@@ -5,23 +5,20 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Clock3,
-  Eye,
   Heart,
   Loader2,
   Play,
   Plus,
   Star,
-  Trash2,
 } from 'lucide-react';
 
+import { MovieReviews } from '@/components/movie-reviews';
 import { MovieRail } from '@/components/movie-gallery';
+import { MovieTrackingCard } from '@/components/movie-tracking-card';
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import type { TmdbMovie } from '@/lib/tmdb-server';
 
 type MovieDetail = TmdbMovie & {
@@ -253,7 +250,7 @@ export function MovieDetailPage({ movieId }: { movieId: number }) {
               <Button
                 type='button'
                 variant='accent'
-                onClick={() => addMovieToWatchlist(movie)}
+                onClick={() => void addMovieToWatchlist(movie)}
               >
                 {openInWatchlist ? (
                   <>
@@ -307,91 +304,13 @@ export function MovieDetailPage({ movieId }: { movieId: number }) {
       </section>
 
       <section className='grid gap-6 xl:grid-cols-[minmax(0,0.9fr),minmax(0,1.1fr)]'>
-        <Card className='border-white/10 bg-slate-950/85 text-white'>
-          <CardContent className='space-y-4 p-5'>
-            <div className='flex items-center justify-between'>
-              <h2 className='text-lg font-semibold'>Your tracking</h2>
-              <Badge variant={openInWatchlist ? 'success' : 'secondary'}>
-                {openInWatchlist ? 'In watchlist' : 'Not tracked'}
-              </Badge>
-            </div>
-
-            {watchlistItem ? (
-              <div className='space-y-3'>
-                <Select
-                  value={watchlistItem.status}
-                  onChange={(event) =>
-                    updateWatchlistItem(movie.id, {
-                      status: event.target.value as
-                        | 'watched'
-                        | 'watching'
-                        | 'plan_to_watch',
-                    })
-                  }
-                >
-                  <option value='plan_to_watch'>Plan to watch</option>
-                  <option value='watching'>Watching</option>
-                  <option value='watched'>Watched</option>
-                </Select>
-                <Input
-                  type='number'
-                  min='0'
-                  max='10'
-                  step='0.5'
-                  value={watchlistItem.ratingDraft}
-                  onChange={(event) =>
-                    updateWatchlistItem(movie.id, {
-                      ratingDraft: Number(event.target.value),
-                    })
-                  }
-                />
-                <Textarea
-                  value={watchlistItem.review}
-                  onChange={(event) =>
-                    updateWatchlistItem(movie.id, {
-                      review: event.target.value,
-                    })
-                  }
-                  placeholder='Write a review, note, or spoiler-free impression.'
-                />
-                <div className='flex flex-wrap gap-2'>
-                  <Button
-                    type='button'
-                    variant='secondary'
-                    onClick={() =>
-                      updateWatchlistItem(movie.id, { status: 'watched' })
-                    }
-                  >
-                    <Eye className='h-4 w-4' />
-                    Mark watched
-                  </Button>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    onClick={() => removeWatchlistItem(movie.id)}
-                  >
-                    <Trash2 className='h-4 w-4' />
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className='space-y-3 rounded-3xl border border-dashed border-white/10 bg-white/5 p-5 text-sm text-slate-300'>
-                <p>
-                  Add this movie to start rating, reviewing, and tracking it
-                  across your watchlist.
-                </p>
-                <Button
-                  type='button'
-                  onClick={() => addMovieToWatchlist(movie)}
-                >
-                  <Plus className='h-4 w-4' />
-                  Add to watchlist
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <MovieTrackingCard
+          key={`${movie.id}:${watchlistItem?.notes ?? ''}`}
+          item={watchlistItem}
+          onAdd={() => addMovieToWatchlist(movie)}
+          onUpdate={(patch) => updateWatchlistItem(movie.id, patch)}
+          onRemove={() => removeWatchlistItem(movie.id)}
+        />
 
         <Card className='border-white/10 bg-slate-950/85 text-white'>
           <CardContent className='space-y-4 p-5'>
@@ -428,6 +347,8 @@ export function MovieDetailPage({ movieId }: { movieId: number }) {
           </CardContent>
         </Card>
       </section>
+
+      <MovieReviews tmdbId={movie.id} movieTitle={movie.title} />
 
       <section className='space-y-4'>
         <div className='flex items-end justify-between gap-4'>
