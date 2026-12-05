@@ -28,7 +28,7 @@ export function Navbar() {
   const navigation = [
     { href: '/browse', label: 'Browse' },
     ...(isUser ? [{ href: '/watchlist', label: 'My List' }] : []),
-    ...(isUser ? [{ href: '/party', label: 'Watch Party' }] : []),
+    ...(isUser ? [{ href: '/rooms', label: 'Watch Party' }] : []),
     { href: '/premium', label: 'Plans' },
     ...(state.isAuthenticated
       ? [{ href: '/dashboard', label: 'Dashboard' }]
