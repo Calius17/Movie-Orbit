@@ -490,11 +490,18 @@ function getAuthErrorMessage(message: string) {
 }
 
 async function fetchSessionProfile(user: User): Promise<SessionProfile> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .maybeSingle();
+
+  if (error) {
+    console.error(
+      `[auth] Failed to load profile for ${user.id}: ${error.message}`,
+      error,
+    );
+  }
 
   if (data) {
     return toSessionProfile(data);

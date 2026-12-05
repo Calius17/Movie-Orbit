@@ -45,11 +45,20 @@ export const getProfile = cache(async (): Promise<AuthContext | null> => {
     return null;
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .maybeSingle();
+
+  if (profileError) {
+    // A failed read used to be swallowed, silently downgrading staff to the
+    // 'user' fallback and redirecting them away from /admin.
+    console.error(
+      `[auth] Failed to load profile for ${user.id}: ${profileError.message}`,
+      profileError,
+    );
+  }
 
   const resolvedProfile = profile ?? buildFallbackProfile(user);
 
