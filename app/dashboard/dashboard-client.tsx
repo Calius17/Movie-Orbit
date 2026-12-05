@@ -16,6 +16,7 @@ import {
 
 import { PageShell } from '@/components/page-shell';
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
+import { RecommendedForYou } from '@/components/recommended-for-you';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -365,6 +366,7 @@ export function DashboardClient() {
           </div>
         </div>
       )}
+      <RecommendedForYou />
     </PageShell>
   );
 }
