@@ -1,0 +1,90 @@
+@import 'tailwindcss';
+
+:root {
+  --background: #071225;
+  --foreground: #edf2ff;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #071225;
+    --foreground: #edf2ff;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(
+      circle at 10% 8%,
+      rgba(34, 211, 238, 0.18),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 88% 14%,
+      rgba(99, 102, 241, 0.17),
+      transparent 40%
+    ),
+    radial-gradient(
+      circle at 50% 100%,
+      rgba(59, 130, 246, 0.12),
+      transparent 48%
+    ),
+    linear-gradient(180deg, #10233f 0%, #0a1730 52%, #061022 100%);
+  background-attachment: fixed;
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), 'Segoe UI', sans-serif;
+  overflow-x: clip;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size:
+    100% 34px,
+    34px 100%;
+  opacity: 0.12;
+}
+
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at center,
+    transparent 44%,
+    rgba(2, 4, 11, 0.35) 100%
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+select,
+select option,
+select optgroup {
+  background-color: #0b1324;
+  color: #e5ecff;
+}
