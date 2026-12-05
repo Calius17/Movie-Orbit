@@ -17,6 +17,7 @@ import {
 import { PageShell } from '@/components/page-shell';
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
 import { RecommendedForYou } from '@/components/recommended-for-you';
+import { ViewingAnalytics } from '@/components/viewing-analytics';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -78,6 +79,8 @@ export function DashboardClient() {
       title={`Welcome, ${state.accountName}`}
       description='A clean control center for your movie activity, plan status, and quick navigation.'
     >
+      <ViewingAnalytics />
+
       {isStaff ? (
         <div className='grid gap-6 xl:grid-cols-[1.1fr,0.9fr]'>
           <div className='space-y-4'>
