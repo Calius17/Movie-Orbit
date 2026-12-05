@@ -24,14 +24,17 @@ export default function AdminOverviewPage() {
   const isAdmin = state.role === 'admin';
   const [roleDrafts, setRoleDrafts] = useState<Record<string, Role>>({});
   const [roleMessage, setRoleMessage] = useState<string | null>(null);
+  const [updatingEmail, setUpdatingEmail] = useState<string | null>(null);
 
   const accountsForRoleManagement = managedAccounts.filter(
     (account) => account.email !== state.email,
   );
 
-  function handleRoleUpdate(email: string, currentRole: Role) {
+  async function handleRoleUpdate(email: string, currentRole: Role) {
     const selectedRole = roleDrafts[email] ?? currentRole;
-    const result = updateAccountRole(email, selectedRole);
+    setUpdatingEmail(email);
+    const result = await updateAccountRole(email, selectedRole);
+    setUpdatingEmail(null);
     setRoleMessage(result.message);
 
     if (result.ok) {
@@ -203,10 +206,17 @@ export default function AdminOverviewPage() {
                         type='button'
                         size='sm'
                         variant='accent'
-                        onClick={() => handleRoleUpdate(account.email, account.role)}
-                        disabled={selectedRole === account.role}
+                        onClick={() =>
+                          void handleRoleUpdate(account.email, account.role)
+                        }
+                        disabled={
+                          selectedRole === account.role ||
+                          updatingEmail === account.email
+                        }
                       >
-                        Update role
+                        {updatingEmail === account.email
+                          ? 'Updating...'
+                          : 'Update role'}
                       </Button>
                     </div>
                   </div>

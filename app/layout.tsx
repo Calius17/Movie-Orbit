@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/navbar';
 import { MovieOrbitProvider } from '@/components/movie-orbit-state';
+import { getProfile } from '@/lib/auth';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -20,12 +21,13 @@ export const metadata: Metadata = {
   description: 'Online movie tracking and streaming recommendation platform.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const currentYear = new Date().getFullYear();
+  const auth = await getProfile();
 
   return (
     <html
@@ -36,7 +38,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className='min-h-full flex flex-col bg-background text-foreground'
       >
-        <MovieOrbitProvider>
+        <MovieOrbitProvider initialProfile={auth?.sessionProfile ?? null}>
           <Navbar />
           <div className='flex-1'>{children}</div>
           <footer className='m-[2px] rounded-[1.5rem] border border-white/10 bg-slate-950/70 text-slate-300 backdrop-blur'>

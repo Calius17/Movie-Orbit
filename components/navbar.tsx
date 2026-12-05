@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Bell, Film, X } from 'lucide-react';
 
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -20,6 +21,7 @@ export function Navbar() {
     markNotificationsSeen,
   } = useMovieOrbitState();
   const pathname = usePathname();
+  const router = useRouter();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const isStaff = state.role === 'admin' || state.role === 'moderator';
   const isUser = state.role === 'user';
@@ -49,6 +51,12 @@ export function Navbar() {
     if (nextOpen) {
       markNotificationsSeen();
     }
+  }
+
+  async function handleSignOut() {
+    await signOut();
+    router.push('/');
+    router.refresh();
   }
 
   return (
@@ -169,12 +177,25 @@ export function Navbar() {
                 ) : null}
               </div>
 
-              <div className='hidden rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200 lg:block'>
-                {state.accountName} ·{' '}
-                {state.plan === 'ad_free' ? 'Ad-free' : 'Free'}
+              <div className='hidden items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-200 lg:flex'>
+                <span className='font-medium text-white'>
+                  {state.accountName}
+                </span>
+                {isStaff ? (
+                  <Badge variant='accent' className='px-2 py-0 text-[10px] uppercase'>
+                    {state.role}
+                  </Badge>
+                ) : null}
+                <span className='text-slate-400'>·</span>
+                <span>{state.plan === 'ad_free' ? 'Ad-free' : 'Free'}</span>
               </div>
-              <Button type='button' size='sm' variant='ghost' onClick={signOut}>
-                Sign out
+              <Button
+                type='button'
+                size='sm'
+                variant='ghost'
+                onClick={handleSignOut}
+              >
+                Logout
               </Button>
             </>
           ) : (

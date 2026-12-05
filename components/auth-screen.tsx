@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { LogIn, Sparkles } from 'lucide-react';
 
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
@@ -10,50 +10,63 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import type { PlanTier } from '@/lib/types';
 
 type AuthScreenProps = {
   mode: 'login' | 'signup';
-  selectedPlan?: 'free' | 'ad_free' | null;
+  selectedPlan?: PlanTier | null;
+  nextPath?: string | null;
 };
 
-export function AuthScreen({ mode, selectedPlan = null }: AuthScreenProps) {
+function getSafeNextPath(nextPath: string | null | undefined) {
+  if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) {
+    return nextPath;
+  }
+
+  return '/dashboard';
+}
+
+export function AuthScreen({
+  mode,
+  selectedPlan = null,
+  nextPath = null,
+}: AuthScreenProps) {
   const router = useRouter();
-  const { signIn, registerUser } = useMovieOrbitState();
+  const { signIn, signUp } = useMovieOrbitState();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const hasValidOnboardingPlan =
-    selectedPlan === 'free' || selectedPlan === 'ad_free';
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const plan = selectedPlan === 'ad_free' ? 'ad_free' : 'free';
+  const destination = getSafeNextPath(nextPath);
 
-  function onSubmit() {
-    if (mode === 'signup') {
-      const result = registerUser({
-        name,
-        email,
-        password,
-        plan,
-      });
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setIsSubmitting(true);
 
-      if (!result.ok) {
-        setErrorMessage(result.message);
-        return;
-      }
+    const result =
+      mode === 'signup'
+        ? await signUp(name, email, password, plan)
+        : await signIn(email, password);
 
-      setErrorMessage(null);
-      router.push('/dashboard');
-      return;
-    }
+    setIsSubmitting(false);
 
-    const result = signIn(email, password);
     if (!result.ok) {
       setErrorMessage(result.message);
       return;
     }
 
-    setErrorMessage(null);
-    router.push('/dashboard');
+    if (mode === 'signup' && result.message.includes('Check your email')) {
+      setInfoMessage(result.message);
+      return;
+    }
+
+    router.push(destination);
+    router.refresh();
   }
 
   return (
@@ -76,23 +89,17 @@ export function AuthScreen({ mode, selectedPlan = null }: AuthScreenProps) {
               </p>
             </div>
             <div className='space-y-2 text-sm text-slate-300'>
-              <p className='font-medium text-white'>Assigned access</p>
+              <p className='font-medium text-white'>Secure access</p>
               <p>
-                Your account determines which areas you can open while the
-                interface stays focused and uncluttered.
+                Email and password sessions are managed by Supabase and stay
+                available across refreshes.
               </p>
               <p className='text-slate-400'>
                 {mode === 'signup'
-                  ? 'Select your plan first, then complete signup.'
+                  ? 'Your display name is stored on your profile.'
                   : 'Sign in with email and password to continue.'}
               </p>
             </div>
-            {mode === 'login' ? (
-              <div className='rounded-2xl border border-white/10 bg-white/5 p-4 text-xs leading-6 text-slate-300'>
-                Demo staff logins: admin@movieorbit.app / Admin123!,
-                moderator@movieorbit.app / Moderator123!
-              </div>
-            ) : null}
           </div>
         </section>
 
@@ -103,100 +110,120 @@ export function AuthScreen({ mode, selectedPlan = null }: AuthScreenProps) {
                 {mode === 'login' ? 'Sign in' : 'Sign up'}
               </h2>
               <p className='text-sm text-slate-300'>
-                Local demo authentication with plans, role-based dashboards, and
-                email/password login.
+                {mode === 'login'
+                  ? 'Use the email and password for your Movie Orbit account.'
+                  : 'Create an account with email, password, and a display name.'}
               </p>
             </div>
 
-            {mode === 'signup' ? (
+            <form className='space-y-4' onSubmit={onSubmit}>
+              {mode === 'signup' ? (
+                <label className='block space-y-2'>
+                  <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
+                    Display name
+                  </span>
+                  <Input
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder='Your name'
+                    autoComplete='name'
+                    required
+                  />
+                </label>
+              ) : null}
+
               <label className='block space-y-2'>
                 <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                  Display name
+                  Email
                 </span>
                 <Input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder='Your name'
+                  type='email'
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder='name@domain.com'
+                  autoComplete='email'
+                  required
                 />
               </label>
-            ) : null}
 
-            <label className='block space-y-2'>
-              <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                Email
-              </span>
-              <Input
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder='name@domain.com'
-              />
-            </label>
-
-            <label className='block space-y-2'>
-              <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                Password
-              </span>
-              <Input
-                type='password'
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder='Minimum 6 characters'
-              />
-            </label>
-
-            {mode === 'signup' ? (
               <label className='block space-y-2'>
                 <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                  Selected plan
+                  Password
                 </span>
-                <div className='rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white'>
-                  {plan === 'ad_free'
-                    ? 'Ad-free plan ($7.99/month)'
-                    : 'Free plan'}
-                </div>
+                <Input
+                  type='password'
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder='Minimum 6 characters'
+                  autoComplete={
+                    mode === 'login' ? 'current-password' : 'new-password'
+                  }
+                  required
+                />
               </label>
-            ) : null}
 
-            {mode === 'signup' && !hasValidOnboardingPlan ? (
-              <div className='rounded-2xl border border-amber-300/30 bg-amber-500/10 p-4 text-sm text-amber-100'>
-                Choose a plan first, then return to signup.
-                <div className='mt-3'>
-                  <Link
-                    href='/premium'
-                    className='inline-flex h-10 items-center justify-center rounded-full border border-amber-200/30 bg-amber-500/20 px-4 text-xs font-medium text-amber-100 transition hover:bg-amber-500/30'
-                  >
-                    Go to plans
-                  </Link>
-                </div>
-              </div>
-            ) : null}
+              {mode === 'signup' && plan === 'ad_free' ? (
+                <label className='block space-y-2'>
+                  <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
+                    Selected plan
+                  </span>
+                  <div className='rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white'>
+                    Ad-free plan (demo checkout)
+                  </div>
+                </label>
+              ) : null}
 
-            {errorMessage ? (
-              <p className='rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100'>
-                {errorMessage}
-              </p>
-            ) : null}
+              {errorMessage ? (
+                <p className='rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100'>
+                  {errorMessage}
+                </p>
+              ) : null}
 
-            <Button
-              type='button'
-              variant='accent'
-              className='px-6'
-              disabled={mode === 'signup' && !hasValidOnboardingPlan}
-              onClick={onSubmit}
-            >
-              <LogIn className='h-4 w-4' />
-              {mode === 'login' ? 'Sign in' : 'Create account'}
-            </Button>
+              {infoMessage ? (
+                <p className='rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100'>
+                  {infoMessage}
+                </p>
+              ) : null}
+
+              <Button
+                type='submit'
+                variant='accent'
+                className='px-6'
+                disabled={isSubmitting}
+              >
+                <LogIn className='h-4 w-4' />
+                {isSubmitting
+                  ? 'Please wait...'
+                  : mode === 'login'
+                    ? 'Sign in'
+                    : 'Create account'}
+              </Button>
+            </form>
 
             <p className='text-xs leading-6 text-slate-400'>
-              Demo mode stores account records locally. Email and password are
-              required for signup and login.
+              {mode === 'signup'
+                ? 'You can change between Free and Ad-free from the Plans page after signing up.'
+                : 'Need an account? Create one with email, password, and your display name.'}
             </p>
 
             <p className='text-xs text-slate-500'>
-              {mode === 'login'
-                ? 'Need a new account? Choose a plan first on Plans, then sign up.'
-                : 'Already have an account? Use Log in from the top navigation.'}
+              {mode === 'login' ? (
+                <>
+                  Need a new account?{' '}
+                  <Link href='/signup' className='text-cyan-200 hover:text-cyan-100'>
+                    Sign up
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  Already have an account?{' '}
+                  <Link href='/login' className='text-cyan-200 hover:text-cyan-100'>
+                    Log in
+                  </Link>
+                  .
+                </>
+              )}
             </p>
           </CardContent>
         </Card>

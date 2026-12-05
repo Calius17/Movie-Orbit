@@ -1,5 +1,11 @@
 import { AuthScreen } from '@/components/auth-screen';
 
-export default function LoginPage() {
-  return <AuthScreen mode='login' />;
+type LoginPageProps = {
+  searchParams?: Promise<{ next?: string }>;
+};
+
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const params = searchParams ? await searchParams : {};
+
+  return <AuthScreen mode='login' nextPath={params.next ?? null} />;
 }

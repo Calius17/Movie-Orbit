@@ -6,13 +6,24 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+import type { User } from '@supabase/supabase-js';
 
 import type { MovieResult } from '@/components/tmdb-search';
+import { toSessionProfile } from '@/lib/profile';
+import { supabase } from '@/lib/supabase/client';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
+import type {
+  PlanTier,
+  Profile,
+  Role,
+  SessionProfile,
+} from '@/lib/types';
 
-export type Role = 'user' | 'moderator' | 'admin';
-export type PlanTier = 'free' | 'ad_free';
+export type { PlanTier, Role };
+
 type WatchStatus = 'watched' | 'watching' | 'plan_to_watch';
 type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
 
@@ -75,6 +86,7 @@ export type ModerationTicket = {
 
 type DashboardState = {
   isAuthenticated: boolean;
+  userId: string;
   accountName: string;
   email: string;
   role: Role;
@@ -83,17 +95,14 @@ type DashboardState = {
   tickets: ModerationTicket[];
 };
 
-type AccountRecord = {
+export type ManagedAccount = {
   id: string;
   name: string;
   email: string;
-  password: string;
   role: Role;
   plan: PlanTier;
   createdAt: number;
 };
-
-export type ManagedAccount = Omit<AccountRecord, 'password'>;
 
 type AccountData = Pick<DashboardState, 'watchlist' | 'tickets'>;
 
@@ -105,25 +114,7 @@ type CreateWatchPartyInput = {
   notes: string;
 };
 
-type PaymentInput = {
-  cardholder: string;
-  cardNumber: string;
-  expiry: string;
-  cvv: string;
-};
-
-type SignupInput = {
-  name: string;
-  email: string;
-  password: string;
-  plan: PlanTier;
-  payment?: PaymentInput;
-};
-
-const STORAGE_KEY = 'movie-orbit-dashboard-state';
-const ACCOUNTS_KEY = 'movie-orbit-accounts';
 const ACCOUNT_DATA_KEY = 'movie-orbit-account-data';
-const PENDING_SIGNUP_PLAN_KEY = 'movie-orbit-pending-signup-plan';
 const NOTIFICATION_PREFS_KEY = 'movie-orbit-notification-prefs';
 const WATCH_PARTIES_KEY = 'movie-orbit-watch-parties';
 const HOME_RECOMMENDATIONS_KEY = 'movie-orbit-home-recommendations';
@@ -135,6 +126,7 @@ type NotificationPrefs = {
 
 const defaultState: DashboardState = {
   isAuthenticated: false,
+  userId: '',
   accountName: '',
   email: '',
   role: 'user',
@@ -145,54 +137,6 @@ const defaultState: DashboardState = {
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
-}
-
-function isAllowedRole(value: string): value is Role {
-  return value === 'user' || value === 'moderator' || value === 'admin';
-}
-
-function loadAccounts(): AccountRecord[] {
-  const demoAccounts = getDemoAccounts();
-
-  if (typeof window === 'undefined') {
-    return demoAccounts;
-  }
-
-  try {
-    const rawState = window.localStorage.getItem(ACCOUNTS_KEY);
-    if (!rawState) {
-      return demoAccounts;
-    }
-
-    const parsed = JSON.parse(rawState) as AccountRecord[];
-    const normalizedStoredAccounts: AccountRecord[] = parsed.map(
-      (account): AccountRecord => ({
-        ...account,
-        role: isAllowedRole(account.role) ? account.role : 'user',
-        plan: account.plan === 'ad_free' ? 'ad_free' : 'free',
-        email: normalizeEmail(account.email),
-      }),
-    );
-
-    const accountMap = new Map<string, AccountRecord>(
-      [...demoAccounts, ...normalizedStoredAccounts].map((account) => [
-        normalizeEmail(account.email),
-        account,
-      ]),
-    );
-
-    return [...accountMap.values()];
-  } catch {
-    return demoAccounts;
-  }
-}
-
-function saveAccounts(accounts: AccountRecord[]) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
 }
 
 function loadAccountDataMap(): Record<string, AccountData> {
@@ -246,79 +190,6 @@ function persistAccountData(email: string, data: AccountData) {
   const accountDataMap = loadAccountDataMap();
   accountDataMap[normalizedEmail] = data;
   saveAccountDataMap(accountDataMap);
-}
-
-function getDemoAccounts(): AccountRecord[] {
-  const createdAt = Date.now();
-
-  return [
-    {
-      id: 'demo-admin',
-      name: 'Admin User',
-      email: 'admin@movieorbit.app',
-      password: 'Admin123!',
-      role: 'admin',
-      plan: 'ad_free',
-      createdAt,
-    },
-    {
-      id: 'demo-moderator',
-      name: 'Moderator User',
-      email: 'moderator@movieorbit.app',
-      password: 'Moderator123!',
-      role: 'moderator',
-      plan: 'free',
-      createdAt,
-    },
-  ];
-}
-
-function savePendingSignupPlan(plan: PlanTier, paid: boolean) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(
-    PENDING_SIGNUP_PLAN_KEY,
-    JSON.stringify({ plan, paid }),
-  );
-}
-
-function loadPendingSignupPlan(): { plan: PlanTier; paid: boolean } | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(PENDING_SIGNUP_PLAN_KEY);
-    if (!rawValue) {
-      return null;
-    }
-
-    const parsed = JSON.parse(rawValue) as {
-      plan?: PlanTier;
-      paid?: boolean;
-    };
-
-    if (!parsed.plan) {
-      return null;
-    }
-
-    return {
-      plan: parsed.plan === 'ad_free' ? 'ad_free' : 'free',
-      paid: Boolean(parsed.paid),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function clearPendingSignupPlan() {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.removeItem(PENDING_SIGNUP_PLAN_KEY);
 }
 
 function loadWatchParties(): WatchParty[] {
@@ -564,31 +435,83 @@ function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
   return notifications.sort((left, right) => right.createdAt - left.createdAt);
 }
 
-function loadState(): DashboardState {
-  if (typeof window === 'undefined') {
+function buildStateFromProfile(
+  profile: SessionProfile | null,
+  accountData?: AccountData | null,
+): DashboardState {
+  if (!profile) {
     return defaultState;
   }
 
-  try {
-    const rawState = window.localStorage.getItem(STORAGE_KEY);
-    if (!rawState) {
-      return defaultState;
-    }
+  return {
+    ...defaultState,
+    isAuthenticated: true,
+    userId: profile.id,
+    accountName: profile.displayName,
+    email: profile.email,
+    role: profile.role,
+    plan: profile.plan,
+    watchlist: accountData?.watchlist ?? defaultState.watchlist,
+    tickets: accountData?.tickets ?? defaultState.tickets,
+  };
+}
 
-    const parsed = JSON.parse(rawState) as Partial<DashboardState>;
-    const accountData = parsed.email ? getAccountData(parsed.email) : null;
-    return {
-      ...defaultState,
-      ...parsed,
-      role: isAllowedRole(parsed.role ?? '') ? parsed.role! : 'user',
-      plan: parsed.plan === 'ad_free' ? 'ad_free' : 'free',
-      email: normalizeEmail(parsed.email ?? ''),
-      watchlist: accountData?.watchlist ?? defaultState.watchlist,
-      tickets: accountData?.tickets ?? defaultState.tickets,
-    };
-  } catch {
-    return defaultState;
+function toManagedAccount(profile: Profile): ManagedAccount {
+  return {
+    id: profile.id,
+    name: profile.display_name?.trim() || profile.email || 'Unknown user',
+    email: profile.email ?? '',
+    role: profile.role,
+    plan: profile.plan === 'adfree' ? 'ad_free' : 'free',
+    createdAt: new Date(profile.created_at).getTime(),
+  };
+}
+
+function getAuthErrorMessage(message: string) {
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes('invalid login credentials')) {
+    return 'Incorrect email or password.';
   }
+
+  if (normalized.includes('already registered')) {
+    return 'An account with this email already exists. Log in instead.';
+  }
+
+  if (normalized.includes('email not confirmed')) {
+    return 'Confirm your email before logging in.';
+  }
+
+  if (normalized.includes('password should be at least')) {
+    return 'Password must be at least 6 characters.';
+  }
+
+  return message;
+}
+
+async function fetchSessionProfile(user: User): Promise<SessionProfile> {
+  const { data } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (data) {
+    return toSessionProfile(data);
+  }
+
+  const metadataName = user.user_metadata?.display_name;
+
+  return {
+    id: user.id,
+    email: user.email ?? '',
+    displayName:
+      typeof metadataName === 'string' && metadataName.trim()
+        ? metadataName.trim()
+        : (user.email?.split('@')[0] ?? 'Movie fan'),
+    role: 'user',
+    plan: 'free',
+  };
 }
 
 function buildGenreIds(movies: WatchlistItem[]) {
@@ -623,9 +546,13 @@ async function fetchMovieDetails(movieId: number) {
   return payload;
 }
 
-function useMovieOrbitStore() {
-  const [state, setState] = useState<DashboardState>(defaultState);
+function useMovieOrbitStore(initialProfile: SessionProfile | null) {
+  const [state, setState] = useState<DashboardState>(() =>
+    buildStateFromProfile(initialProfile),
+  );
+  const [managedAccounts, setManagedAccounts] = useState<ManagedAccount[]>([]);
   const [mounted, setMounted] = useState(false);
+  const loadedAccountEmailRef = useRef<string | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<
     string[]
@@ -639,19 +566,107 @@ function useMovieOrbitStore() {
   >([]);
 
   useEffect(() => {
-    const initialState = loadState();
-    setState(initialState);
+    // Remove legacy demo-auth records from browsers that used the old flow.
+    window.localStorage.removeItem('movie-orbit-accounts');
+    window.localStorage.removeItem('movie-orbit-pending-signup-plan');
+    window.localStorage.removeItem('movie-orbit-dashboard-state');
+
     setWatchParties(loadWatchParties());
     setHomeRecommendations(loadHomeRecommendations());
-
-    if (initialState.email) {
-      const prefs = getNotificationPrefs(initialState.email);
-      setDismissedNotificationIds(prefs.dismissedIds);
-      setLastNotificationSeenAt(prefs.lastSeenAt);
-    }
-
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      return;
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        loadedAccountEmailRef.current = null;
+        setState(defaultState);
+        setManagedAccounts([]);
+        return;
+      }
+
+      const user = session.user;
+
+      // Supabase holds its auth lock during this callback, so defer the
+      // profile query until after the callback returns.
+      window.setTimeout(() => {
+        void (async () => {
+          const profile = await fetchSessionProfile(user);
+          const accountData = profile.email
+            ? getAccountData(profile.email)
+            : null;
+          loadedAccountEmailRef.current = profile.email || null;
+          setState(buildStateFromProfile(profile, accountData));
+        })();
+      }, 0);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) {
+      return;
+    }
+
+    if (!state.isAuthenticated || !state.email) {
+      loadedAccountEmailRef.current = null;
+      return;
+    }
+
+    if (loadedAccountEmailRef.current === state.email) {
+      return;
+    }
+
+    const accountData = getAccountData(state.email);
+    loadedAccountEmailRef.current = state.email;
+    setState((current) => ({
+      ...current,
+      watchlist: accountData.watchlist,
+      tickets: accountData.tickets,
+    }));
+  }, [mounted, state.isAuthenticated, state.email]);
+
+  useEffect(() => {
+    if (!mounted) {
+      return;
+    }
+
+    if (!state.isAuthenticated) {
+      setManagedAccounts([]);
+      return;
+    }
+
+    if (state.role !== 'admin' && state.role !== 'moderator') {
+      setManagedAccounts([]);
+      return;
+    }
+
+    let active = true;
+
+    void (async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (active && data) {
+        setManagedAccounts(data.map(toManagedAccount));
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [mounted, state.isAuthenticated, state.role]);
 
   useEffect(() => {
     if (!mounted) {
@@ -670,19 +685,18 @@ function useMovieOrbitStore() {
   }, [mounted, state.isAuthenticated, state.email]);
 
   useEffect(() => {
-    if (!mounted) {
+    if (!mounted || !state.isAuthenticated || !state.email) {
       return;
     }
 
-    const { watchlist, tickets, ...persistedState } = state;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedState));
-
-    if (state.isAuthenticated && state.email) {
-      persistAccountData(state.email, {
-        watchlist,
-        tickets,
-      });
+    if (loadedAccountEmailRef.current !== state.email) {
+      return;
     }
+
+    persistAccountData(state.email, {
+      watchlist: state.watchlist,
+      tickets: state.tickets,
+    });
   }, [mounted, state]);
 
   useEffect(() => {
@@ -1139,19 +1153,8 @@ function useMovieOrbitStore() {
     return { ok: true, message: 'Homepage recommendation removed.' };
   }
 
-  const managedAccounts: ManagedAccount[] = loadAccounts()
-    .map((account) => ({
-      id: account.id,
-      name: account.name,
-      email: account.email,
-      role: account.role,
-      plan: account.plan,
-      createdAt: account.createdAt,
-    }))
-    .sort((left, right) => right.createdAt - left.createdAt);
-
-  function updateAccountRole(email: string, role: Role) {
-    if (!state.isAuthenticated || !state.email) {
+  async function updateAccountRole(email: string, role: Role) {
+    if (!state.isAuthenticated || !state.userId) {
       return { ok: false, message: 'Log in to manage account roles.' };
     }
 
@@ -1167,43 +1170,45 @@ function useMovieOrbitStore() {
       return { ok: false, message: 'Select a valid account email.' };
     }
 
-    if (normalizedEmail === state.email) {
-      return {
-        ok: false,
-        message: 'Admin role for your active account cannot be changed here.',
-      };
-    }
-
-    const accounts = loadAccounts();
-    const accountToUpdate = accounts.find(
-      (account) => account.email === normalizedEmail,
+    const accountToUpdate = managedAccounts.find(
+      (account) => normalizeEmail(account.email) === normalizedEmail,
     );
 
     if (!accountToUpdate) {
       return { ok: false, message: 'Account not found.' };
     }
 
+    if (accountToUpdate.id === state.userId) {
+      return {
+        ok: false,
+        message: 'Admin role for your active account cannot be changed here.',
+      };
+    }
+
     if (accountToUpdate.role === role) {
       return { ok: false, message: 'Account already has this role.' };
     }
 
-    const updatedAccounts = accounts.map((account) =>
-      account.email === normalizedEmail ? { ...account, role } : account,
+    const { error } = await supabase.rpc('set_user_role', {
+      target_id: accountToUpdate.id,
+      new_role: role,
+    });
+
+    if (error) {
+      return { ok: false, message: getAuthErrorMessage(error.message) };
+    }
+
+    setManagedAccounts((current) =>
+      current.map((account) =>
+        account.id === accountToUpdate.id ? { ...account, role } : account,
+      ),
     );
-    saveAccounts(updatedAccounts);
 
     setNotification(
       `${accountToUpdate.name} role updated to ${role.replace('_', ' ')}.`,
     );
 
     return { ok: true, message: `${accountToUpdate.name} is now ${role}.` };
-  }
-
-  function setRole(role: Role) {
-    setState((current) => ({
-      ...current,
-      role,
-    }));
   }
 
   function dismissNotification(id: string) {
@@ -1226,42 +1231,62 @@ function useMovieOrbitStore() {
     setLastNotificationSeenAt(Date.now());
   }
 
-  function prepareSignupPlan(plan: PlanTier, payment?: PaymentInput) {
-    if (plan === 'ad_free') {
-      const cardholder = payment?.cardholder.trim() ?? '';
-      const cardNumber = payment?.cardNumber.trim() ?? '';
-      const expiry = payment?.expiry.trim() ?? '';
-      const cvv = payment?.cvv.trim() ?? '';
-
-      if (!cardholder || !cardNumber || !expiry || !cvv) {
-        return {
-          ok: false,
-          message: 'Fill payment details to continue with the ad-free plan.',
-        };
-      }
+  async function signIn(email: string, password: string) {
+    if (!isSupabaseConfigured) {
+      return {
+        ok: false,
+        message:
+          'Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.',
+      };
     }
 
-    savePendingSignupPlan(plan, true);
-    return {
-      ok: true,
-      message:
-        plan === 'ad_free'
-          ? 'Ad-free plan selected. Continue to signup.'
-          : 'Free plan selected. Continue to signup.',
-    };
+    const trimmedEmail = email.trim();
+
+    if (!trimmedEmail || !password) {
+      return { ok: false, message: 'Enter email and password.' };
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: trimmedEmail,
+      password,
+    });
+
+    if (error) {
+      return { ok: false, message: getAuthErrorMessage(error.message) };
+    }
+
+    if (data.user) {
+      const profile = await fetchSessionProfile(data.user);
+      const accountData = profile.email ? getAccountData(profile.email) : null;
+      loadedAccountEmailRef.current = profile.email || null;
+      setState(buildStateFromProfile(profile, accountData));
+    }
+
+    return { ok: true, message: 'Signed in.' };
   }
 
-  function registerUser(input: SignupInput) {
-    const name = input.name.trim();
-    const email = normalizeEmail(input.email);
-    const password = input.password.trim();
-    const plan = input.plan;
+  async function signUp(
+    name: string,
+    email: string,
+    password: string,
+    plan?: PlanTier,
+  ) {
+    if (!isSupabaseConfigured) {
+      return {
+        ok: false,
+        message:
+          'Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.',
+      };
+    }
 
-    if (!name) {
+    const displayName = name.trim();
+    const trimmedEmail = email.trim();
+
+    if (!displayName) {
       return { ok: false, message: 'Enter your display name.' };
     }
 
-    if (!email.includes('@')) {
+    if (!trimmedEmail.includes('@')) {
       return { ok: false, message: 'Enter a valid email address.' };
     }
 
@@ -1269,160 +1294,97 @@ function useMovieOrbitStore() {
       return { ok: false, message: 'Password must be at least 6 characters.' };
     }
 
-    const pendingPlan = loadPendingSignupPlan();
-    if (!pendingPlan) {
+    const { data, error } = await supabase.auth.signUp({
+      email: trimmedEmail,
+      password,
+      options: {
+        data: {
+          display_name: displayName,
+        },
+      },
+    });
+
+    if (error) {
+      return { ok: false, message: getAuthErrorMessage(error.message) };
+    }
+
+    if (!data.session) {
       return {
-        ok: false,
-        message: 'Choose a plan on the Plans page before signing up.',
+        ok: true,
+        message:
+          'Account created. Check your email to confirm it, then log in and choose a plan.',
       };
     }
 
-    if (pendingPlan.plan !== plan) {
+    if (plan === 'ad_free') {
+      await supabase.rpc('set_my_plan', {
+        new_plan: 'adfree',
+      });
+    }
+
+    if (data.user) {
+      const profile = await fetchSessionProfile(data.user);
+      const accountData = profile.email ? getAccountData(profile.email) : null;
+      loadedAccountEmailRef.current = profile.email || null;
+      setState(buildStateFromProfile(profile, accountData));
+    }
+
+    return { ok: true, message: 'Account created.' };
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    loadedAccountEmailRef.current = null;
+    setState(defaultState);
+    setManagedAccounts([]);
+    setDismissedNotificationIds([]);
+    setLastNotificationSeenAt(0);
+  }
+
+  async function changePlan(plan: PlanTier) {
+    if (!isSupabaseConfigured) {
       return {
         ok: false,
         message:
-          'Selected plan does not match your onboarding plan. Choose plan again.',
+          'Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.',
       };
     }
 
-    if (plan === 'ad_free' && !pendingPlan.paid) {
-      return {
-        ok: false,
-        message: 'Complete ad-free checkout first, then sign up.',
-      };
+    if (!state.isAuthenticated) {
+      return { ok: false, message: 'Log in before changing your plan.' };
     }
 
-    const accounts = loadAccounts();
-    const exists = accounts.some((account) => account.email === email);
-    if (exists) {
-      return {
-        ok: false,
-        message: 'This email already has an account. Please log in.',
-      };
+    const databasePlan = plan === 'ad_free' ? 'adfree' : 'free';
+    const { error } = await supabase.rpc('set_my_plan', {
+      new_plan: databasePlan,
+    });
+
+    if (error) {
+      return { ok: false, message: getAuthErrorMessage(error.message) };
     }
 
-    const nextAccount: AccountRecord = {
-      id: crypto.randomUUID(),
-      name,
-      email,
-      password,
-      role: 'user',
-      plan,
-      createdAt: Date.now(),
-    };
-
-    saveAccounts([nextAccount, ...accounts]);
-    clearPendingSignupPlan();
-
-    setState((current) => ({
-      ...current,
-      isAuthenticated: true,
-      accountName: name,
-      email,
-      role: 'user',
-      plan,
-      ...getAccountData(email),
-    }));
+    setState((current) => ({ ...current, plan }));
+    setNotification(
+      plan === 'ad_free'
+        ? 'Ad-free plan activated successfully.'
+        : 'Switched to the Free plan.',
+    );
 
     return {
       ok: true,
       message:
         plan === 'ad_free'
-          ? 'Account created and ad-free activated.'
-          : 'Account created successfully.',
+          ? 'Demo checkout complete. Ad-free is now active.'
+          : 'Your plan is now Free.',
     };
-  }
-
-  function signIn(email: string, password: string) {
-    const normalizedEmail = normalizeEmail(email);
-    const trimmedPassword = password.trim();
-
-    if (!normalizedEmail || !trimmedPassword) {
-      return { ok: false, message: 'Enter email and password.' };
-    }
-
-    const accounts = loadAccounts();
-    const account = accounts.find(
-      (entry) =>
-        entry.email === normalizedEmail && entry.password === trimmedPassword,
-    );
-
-    if (!account) {
-      return {
-        ok: false,
-        message: 'Invalid email or password. Please try again.',
-      };
-    }
-
-    setState((current) => ({
-      ...current,
-      isAuthenticated: true,
-      accountName: account.name,
-      email: account.email,
-      role: account.role,
-      plan: account.plan,
-      ...getAccountData(account.email),
-    }));
-
-    return { ok: true, message: `Welcome back, ${account.name}.` };
-  }
-
-  function signOut() {
-    if (state.email) {
-      persistAccountData(state.email, {
-        watchlist: state.watchlist,
-        tickets: state.tickets,
-      });
-    }
-
-    setState(defaultState);
-    setDismissedNotificationIds([]);
-    setLastNotificationSeenAt(0);
-  }
-
-  function purchaseAdFreePlan(payment: PaymentInput) {
-    if (!state.isAuthenticated) {
-      return { ok: false, message: 'Log in before purchasing a plan.' };
-    }
-
-    const cardholder = payment.cardholder.trim();
-    const cardNumber = payment.cardNumber.trim();
-    const expiry = payment.expiry.trim();
-    const cvv = payment.cvv.trim();
-
-    if (!cardholder || !cardNumber || !expiry || !cvv) {
-      return {
-        ok: false,
-        message: 'Enter payment details to continue.',
-      };
-    }
-
-    setState((current) => ({
-      ...current,
-      plan: 'ad_free',
-    }));
-
-    const accounts = loadAccounts();
-    const updatedAccounts = accounts.map((account) =>
-      account.email === state.email
-        ? { ...account, plan: 'ad_free' as const }
-        : account,
-    );
-    saveAccounts(updatedAccounts);
-
-    setNotification('Ad-free plan activated successfully.');
-    return { ok: true, message: 'Payment successful. Ad-free is now active.' };
   }
 
   return {
     state,
-    setState,
-    setRole,
-    prepareSignupPlan,
-    registerUser,
     signIn,
+    signUp,
     signOut,
-    purchaseAdFreePlan,
+    changePlan,
     mounted,
     notification,
     setNotification,
@@ -1461,8 +1423,14 @@ type MovieOrbitStore = ReturnType<typeof useMovieOrbitStore>;
 
 const MovieOrbitContext = createContext<MovieOrbitStore | null>(null);
 
-export function MovieOrbitProvider({ children }: { children: ReactNode }) {
-  const store = useMovieOrbitStore();
+export function MovieOrbitProvider({
+  children,
+  initialProfile,
+}: {
+  children: ReactNode;
+  initialProfile: SessionProfile | null;
+}) {
+  const store = useMovieOrbitStore(initialProfile);
 
   return (
     <MovieOrbitContext.Provider value={store}>

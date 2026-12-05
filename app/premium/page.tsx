@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   CheckCircle2,
@@ -15,7 +14,7 @@ import { useMovieOrbitState } from '@/components/movie-orbit-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import type { PlanTier } from '@/lib/types';
 
 export default function PremiumPage() {
   const {
@@ -23,40 +22,17 @@ export default function PremiumPage() {
     recommendations,
     recommendationsLoading,
     favoriteGenres,
-    purchaseAdFreePlan,
-    prepareSignupPlan,
+    changePlan,
   } = useMovieOrbitState();
-  const router = useRouter();
-  const [payment, setPayment] = useState({
-    cardholder: '',
-    cardNumber: '',
-    expiry: '',
-    cvv: '',
-  });
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [busyPlan, setBusyPlan] = useState<PlanTier | null>(null);
   const isAdFree = state.plan === 'ad_free';
 
-  function onCheckout() {
-    const result = purchaseAdFreePlan(payment);
+  async function handlePlanChange(plan: PlanTier) {
+    setBusyPlan(plan);
+    const result = await changePlan(plan);
+    setBusyPlan(null);
     setCheckoutMessage(result.message);
-
-    if (result.ok) {
-      setPayment({ cardholder: '', cardNumber: '', expiry: '', cvv: '' });
-    }
-  }
-
-  function startSignupWithPlan(plan: 'free' | 'ad_free') {
-    const result =
-      plan === 'ad_free'
-        ? prepareSignupPlan('ad_free', payment)
-        : prepareSignupPlan('free');
-
-    setCheckoutMessage(result.message);
-    if (!result.ok) {
-      return;
-    }
-
-    router.push(`/signup?plan=${plan}`);
   }
 
   if (!state.isAuthenticated) {
@@ -71,7 +47,7 @@ export default function PremiumPage() {
           </h1>
           <p className='max-w-2xl text-sm leading-7 text-slate-300'>
             New users start here. Choose Free or Ad-free, then continue to
-            signup with email and password.
+            signup with email, password, and a display name.
           </p>
         </section>
 
@@ -91,14 +67,12 @@ export default function PremiumPage() {
                 <li>- Basic personalized recommendations</li>
                 <li>- Standard workspace experience</li>
               </ul>
-              <Button
-                type='button'
-                variant='outline'
-                className='mt-auto px-4'
-                onClick={() => startSignupWithPlan('free')}
+              <Link
+                href='/signup?plan=free'
+                className='mt-auto inline-flex h-10 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-sm text-white transition hover:bg-white/10'
               >
                 Continue with Free
-              </Button>
+              </Link>
             </CardContent>
           </Card>
 
@@ -109,85 +83,36 @@ export default function PremiumPage() {
                 <Badge variant='warning'>$7.99 / month</Badge>
               </div>
               <p className='text-sm leading-6 text-slate-300'>
-                Enter payment details below. Demo mode accepts random card
-                numbers.
+                Cleaner presentation and richer recommendation cues. Plan
+                changes use a demo checkout with no real payment.
               </p>
-              <label className='block space-y-2'>
-                <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                  Cardholder
-                </span>
-                <Input
-                  value={payment.cardholder}
-                  onChange={(event) =>
-                    setPayment((current) => ({
-                      ...current,
-                      cardholder: event.target.value,
-                    }))
-                  }
-                  placeholder='Name on card'
-                />
-              </label>
-              <label className='block space-y-2'>
-                <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                  Card number
-                </span>
-                <Input
-                  value={payment.cardNumber}
-                  onChange={(event) =>
-                    setPayment((current) => ({
-                      ...current,
-                      cardNumber: event.target.value,
-                    }))
-                  }
-                  placeholder='Random digits are accepted in demo'
-                />
-              </label>
-              <div className='grid gap-3 sm:grid-cols-2'>
-                <Input
-                  value={payment.expiry}
-                  onChange={(event) =>
-                    setPayment((current) => ({
-                      ...current,
-                      expiry: event.target.value,
-                    }))
-                  }
-                  placeholder='MM/YY'
-                />
-                <Input
-                  value={payment.cvv}
-                  onChange={(event) =>
-                    setPayment((current) => ({
-                      ...current,
-                      cvv: event.target.value,
-                    }))
-                  }
-                  placeholder='CVV'
-                />
-              </div>
-              <Button
-                type='button'
-                variant='accent'
-                className='mt-auto px-4'
-                onClick={() => startSignupWithPlan('ad_free')}
+              <ul className='space-y-2 text-sm text-slate-300'>
+                <li>- No ad-style cues in the workspace</li>
+                <li>- Richer personalized picks</li>
+                <li>- Switch back to Free whenever you want</li>
+              </ul>
+              <Link
+                href='/signup?plan=ad_free'
+                className='mt-auto inline-flex h-10 items-center justify-center gap-2 rounded-full bg-cyan-400 px-4 text-sm font-medium text-slate-950 transition hover:bg-cyan-300'
               >
                 <CreditCard className='h-4 w-4' />
-                Pay and continue to signup
-              </Button>
-              {checkoutMessage ? (
-                <p className='text-sm text-slate-300'>{checkoutMessage}</p>
-              ) : null}
+                Continue with Ad-free
+              </Link>
             </CardContent>
           </Card>
         </section>
 
-        <div className='flex items-center gap-3 text-sm text-slate-300'>
+        <div className='flex flex-wrap items-center gap-3 text-sm text-slate-300'>
           <span>Already have an account?</span>
           <Link
-            href='/login'
+            href='/login?next=/premium'
             className='inline-flex h-10 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-sm text-white transition hover:bg-white/10'
           >
             Log in
           </Link>
+          <span className='text-xs text-slate-500'>
+            Demo checkout: no payment is processed.
+          </span>
         </div>
       </main>
     );
@@ -260,91 +185,43 @@ export default function PremiumPage() {
           <Card className='border-white/10 bg-slate-950/85 text-white shadow-[0_16px_50px_rgba(0,0,0,0.2)]'>
             <CardContent className='space-y-4 p-5'>
               <div className='flex items-center justify-between'>
-                <h2 className='text-base font-semibold'>Upgrade to ad-free</h2>
+                <h2 className='text-base font-semibold'>Your plan</h2>
                 <Badge variant={isAdFree ? 'success' : 'warning'}>
-                  {isAdFree ? 'Active' : '$7.99 / month'}
+                  {isAdFree ? 'Ad-free active' : 'Free plan'}
                 </Badge>
               </div>
-              {isAdFree ? (
-                <p className='rounded-2xl border border-emerald-300/30 bg-emerald-500/10 p-4 text-sm text-emerald-100'>
-                  <CheckCircle2 className='mr-2 inline h-4 w-4' />
-                  Your ad-free plan is active.
-                </p>
-              ) : (
-                <>
-                  <label className='block space-y-2'>
-                    <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                      Cardholder
-                    </span>
-                    <Input
-                      value={payment.cardholder}
-                      onChange={(event) =>
-                        setPayment((current) => ({
-                          ...current,
-                          cardholder: event.target.value,
-                        }))
-                      }
-                      placeholder='Name on card'
-                    />
-                  </label>
-                  <label className='block space-y-2'>
-                    <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                      Card number
-                    </span>
-                    <Input
-                      value={payment.cardNumber}
-                      onChange={(event) =>
-                        setPayment((current) => ({
-                          ...current,
-                          cardNumber: event.target.value,
-                        }))
-                      }
-                      placeholder='4242 4242 4242 4242'
-                    />
-                  </label>
-                  <div className='grid gap-3 sm:grid-cols-2'>
-                    <label className='space-y-2'>
-                      <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                        Expiry
-                      </span>
-                      <Input
-                        value={payment.expiry}
-                        onChange={(event) =>
-                          setPayment((current) => ({
-                            ...current,
-                            expiry: event.target.value,
-                          }))
-                        }
-                        placeholder='MM/YY'
-                      />
-                    </label>
-                    <label className='space-y-2'>
-                      <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                        CVV
-                      </span>
-                      <Input
-                        value={payment.cvv}
-                        onChange={(event) =>
-                          setPayment((current) => ({
-                            ...current,
-                            cvv: event.target.value,
-                          }))
-                        }
-                        placeholder='123'
-                      />
-                    </label>
-                  </div>
-                  <Button
-                    type='button'
-                    variant='accent'
-                    className='px-4'
-                    onClick={onCheckout}
-                  >
-                    <CreditCard className='h-4 w-4' />
-                    Pay and activate ad-free
-                  </Button>
-                </>
-              )}
+
+              <div className='grid gap-3 sm:grid-cols-2'>
+                <Button
+                  type='button'
+                  variant={isAdFree ? 'accent' : 'outline'}
+                  className='px-4'
+                  disabled={isAdFree || busyPlan !== null}
+                  onClick={() => handlePlanChange('ad_free')}
+                >
+                  <CheckCircle2 className='h-4 w-4' />
+                  {busyPlan === 'ad_free'
+                    ? 'Activating...'
+                    : isAdFree
+                      ? 'Ad-free is active'
+                      : 'Switch to Ad-free'}
+                </Button>
+                <Button
+                  type='button'
+                  variant={!isAdFree ? 'accent' : 'outline'}
+                  className='px-4'
+                  disabled={isAdFree || busyPlan !== null}
+                  onClick={() => handlePlanChange('free')}
+                >
+                  {busyPlan === 'free' ? 'Switching...' : 'Switch to Free'}
+                </Button>
+              </div>
+
+              <p className='rounded-2xl border border-white/10 bg-white/5 p-4 text-sm text-slate-300'>
+                Demo checkout: plan changes are instant and no payment details
+                are required.
+              </p>
+
               {checkoutMessage ? (
                 <p className='text-sm text-slate-300'>{checkoutMessage}</p>
               ) : null}

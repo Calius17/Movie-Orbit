@@ -15,17 +15,20 @@ https://movie-tracker-calius-projects.vercel.app/
 - Personal watchlist with status, rating, and notes
 - Plan flow with Free and Ad-free onboarding
 - Role-aware pages for user dashboard and staff moderation
-- Local demo auth and per-account persisted state (isolated by user email)
+- Supabase Auth with cookie sessions, profiles, roles, and plans
 
 ## App Routes
 
 - / (home)
 - /browse
 - /movie/[id]
-- /watchlist
+- /watchlist (login required)
 - /premium
-- /dashboard
-- /admin
+- /dashboard (login required)
+- /admin (staff only)
+- /admin/overview
+- /admin/queue
+- /admin/recommendations
 - /login
 - /signup
 - /api/tmdb/search
@@ -39,10 +42,22 @@ https://movie-tracker-calius-projects.vercel.app/
 - TypeScript
 - Tailwind CSS 4
 - Lucide React
+- Supabase (Auth + Postgres)
 - TMDB API
 
-Note:
-Supabase client and SQL schema scaffolding are included in the repository, while the current user flow runs in local demo mode via browser storage.
+## Database Setup
+
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` in the Supabase SQL Editor.
+3. Run `supabase/migrations/001_admin_set_role.sql` to enable admin role management.
+4. Sign up in the app, then promote yourself with:
+
+```sql
+update public.profiles set role = 'admin' where email = 'YOUR_EMAIL@example.com';
+```
+
+`supabase/schema.sql` is the source of truth for tables, RLS policies, and functions.
+Plan changes use the `set_my_plan` RPC. Admin role changes use the `set_user_role` RPC from the migration.
 
 ## Environment Variables
 
@@ -86,17 +101,19 @@ npm run build
 
 Both commands should pass before deployment.
 
-## Demo Staff Accounts
+## Authentication Notes
 
-- admin@movieorbit.app / Admin123!
-- moderator@movieorbit.app / Moderator123!
+- Browser and server Supabase clients live in `lib/supabase/client.ts` and `lib/supabase/server.ts`.
+- `proxy.ts` refreshes the cookie session on each request.
+- `/watchlist` and `/dashboard` require a session; `/admin` requires a moderator or admin role.
+- The Ad-free plan uses a demo checkout: no payment is collected, and `profiles.plan` changes instantly.
 
 ## Repository Structure
 
 - app/: routes and API handlers
 - components/: reusable UI and state logic
-- lib/: utility modules (TMDB, Supabase client)
-- supabase/: SQL schema scaffold
+- lib/: utility modules (TMDB, Supabase, auth, types)
+- supabase/: SQL schema and migrations
 
 ## License
 
