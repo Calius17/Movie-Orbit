@@ -14,7 +14,7 @@ type TmdbMovie = {
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get('q')?.trim();
   const tmdbApiKey =
-    process.env.TMDB_API_KEY ?? process.env.NEXT_PUBLIC_TMDB_API_KEY;
+    process.env.TMDB_API_KEY;
   const tmdbBearerToken =
     process.env.TMDB_BEARER_TOKEN ?? process.env.TMDB_API_READ_ACCESS_TOKEN;
 

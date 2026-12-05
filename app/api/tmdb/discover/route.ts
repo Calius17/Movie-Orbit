@@ -13,7 +13,7 @@ type TmdbDiscoverMovie = {
 
 function getTmdbAuth() {
   const apiKey =
-    process.env.TMDB_API_KEY ?? process.env.NEXT_PUBLIC_TMDB_API_KEY;
+    process.env.TMDB_API_KEY;
   const bearerToken =
     process.env.TMDB_BEARER_TOKEN ?? process.env.TMDB_API_READ_ACCESS_TOKEN;
   return { apiKey, bearerToken };

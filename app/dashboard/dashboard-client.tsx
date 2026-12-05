@@ -4,7 +4,6 @@ import Link from 'next/link';
 import {
   BellRing,
   ClipboardList,
-  Clapperboard,
   BarChart3,
   Crown,
   ShieldCheck,
@@ -29,17 +28,12 @@ export function DashboardClient() {
     planCount,
     averageRating,
     recommendations,
-    watchParties,
     notifications,
     dismissNotification,
     clearNotifications,
-    homeRecommendations,
   } = useMovieOrbitState();
   const isStaff = state.role === 'admin' || state.role === 'moderator';
   const isAdmin = state.role === 'admin';
-  const activePartyCount = watchParties.filter(
-    (party) => party.hostEmail === state.email && party.status !== 'ended',
-  ).length;
 
   if (!state.isAuthenticated) {
     return (
@@ -92,9 +86,9 @@ export function DashboardClient() {
                   icon: ClipboardList,
                 },
                 {
-                  label: 'Homepage picks',
-                  value: homeRecommendations.length,
-                  icon: Clapperboard,
+                  label: 'Notifications',
+                  value: notifications.length,
+                  icon: BellRing,
                 },
                 { label: 'Staff role', value: state.role, icon: Users },
               ].map((item) => (
@@ -121,12 +115,6 @@ export function DashboardClient() {
                 </div>
                 <div className='grid gap-3 sm:grid-cols-2'>
                   <Link
-                    href='/admin/recommendations'
-                    className='rounded-2xl border border-cyan-300/25 bg-cyan-500/10 p-4 text-sm text-cyan-100 transition hover:bg-cyan-500/15'
-                  >
-                    Manage homepage recommendations
-                  </Link>
-                  <Link
                     href='/admin/queue'
                     className='rounded-2xl border border-amber-300/30 bg-amber-500/10 p-4 text-sm text-amber-100 transition hover:bg-amber-500/20'
                   >
@@ -148,12 +136,6 @@ export function DashboardClient() {
                       Manage user and staff roles
                     </Link>
                   ) : null}
-                  <Link
-                    href='/#staff-picks'
-                    className='rounded-2xl border border-indigo-300/25 bg-indigo-500/10 p-4 text-sm text-indigo-100 transition hover:bg-indigo-500/15'
-                  >
-                    Preview homepage staff picks
-                  </Link>
                 </div>
               </CardContent>
             </Card>
@@ -189,7 +171,7 @@ export function DashboardClient() {
                   Active picks available: {recommendations.length}
                 </p>
                 <p className='text-xs text-slate-400'>
-                  Staff picks can be managed in the Staff workspace.
+                  Picks come from the genres in your tracked titles.
                 </p>
               </CardContent>
             </Card>
@@ -250,7 +232,7 @@ export function DashboardClient() {
                     Manage plan and ad-free access
                   </Link>
                   <Link
-                    href='/party'
+                    href='/rooms'
                     className='rounded-2xl border border-cyan-300/20 bg-cyan-500/10 p-4 text-sm text-cyan-100 transition hover:bg-cyan-500/15'
                   >
                     Start or join a watch party
@@ -285,12 +267,7 @@ export function DashboardClient() {
                     {state.plan === 'ad_free' ? 'Ad-free' : 'Free'}
                   </span>
                 </p>
-                <p className='text-sm text-slate-300'>
-                  Watch parties:{' '}
-                  <span className='font-medium text-white'>
-                    {activePartyCount}
-                  </span>
-                </p>
+
               </CardContent>
             </Card>
 

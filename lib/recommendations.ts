@@ -30,6 +30,50 @@ export type RecommendationReview = {
 
 export type GenreProfile = Record<number, number>;
 
+/**
+ * A user with no watchlist items and no reviews has no signal to personalise
+ * from, so the API shows trending titles instead.
+ */
+export function isColdStart(
+  items: readonly RecommendationItem[],
+  reviews: readonly RecommendationReview[],
+): boolean {
+  return items.length === 0 && reviews.length === 0;
+}
+
+/** Every TMDB id the user already tracks or has reviewed. */
+export function collectOwnedTmdbIds(
+  items: readonly RecommendationItem[],
+  reviews: readonly RecommendationReview[],
+): Set<number> {
+  const owned = new Set<number>();
+
+  items.forEach((item) => {
+    if (Number.isFinite(item.tmdbId)) {
+      owned.add(item.tmdbId);
+    }
+  });
+
+  reviews.forEach((review) => {
+    if (Number.isFinite(review.tmdbId)) {
+      owned.add(review.tmdbId);
+    }
+  });
+
+  return owned;
+}
+
+/** Drops candidates the user already owns so picks are always new titles. */
+export function excludeOwnedCandidates<T extends { id?: number }>(
+  candidates: readonly T[],
+  ownedIds: ReadonlySet<number>,
+): T[] {
+  return candidates.filter(
+    (candidate) =>
+      typeof candidate.id !== 'number' || !ownedIds.has(candidate.id),
+  );
+}
+
 export type RecommendationCandidate = {
   id?: number;
   title?: string;

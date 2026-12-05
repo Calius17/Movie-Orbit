@@ -154,7 +154,7 @@ function WatchlistCard({
             </Link>
             {canStartParty ? (
               <Link
-                href={`/party?movieId=${movie.id}`}
+                href='/rooms'
                 className='inline-flex h-9 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-sm text-slate-200 transition hover:bg-white/10'
               >
                 Start party

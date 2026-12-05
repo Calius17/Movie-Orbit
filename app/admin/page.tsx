@@ -1,39 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { Film, ShieldCheck, Users } from 'lucide-react';
+import { Film, Users } from 'lucide-react';
 
 import { AdminReviewsPanel } from '@/components/admin-reviews';
 import { PageShell } from '@/components/page-shell';
 import { useMovieOrbitState } from '@/components/movie-orbit-state';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 
 export default function AdminPage() {
-  const {
-    state,
-    homeRecommendations,
-    addHomeRecommendation,
-    removeHomeRecommendation,
-  } = useMovieOrbitState();
+  const { state } = useMovieOrbitState();
   const isStaff = state.role === 'admin' || state.role === 'moderator';
-  const [titleInput, setTitleInput] = useState('');
-  const [noteInput, setNoteInput] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-
-  function handleAddRecommendation() {
-    const result = addHomeRecommendation(titleInput, noteInput);
-    setMessage(result.message);
-
-    if (result.ok) {
-      setTitleInput('');
-      setNoteInput('');
-    }
-  }
 
   if (!state.isAuthenticated) {
     return (
@@ -105,7 +82,6 @@ export default function AdminPage() {
           className='grid gap-4 sm:grid-cols-2 xl:grid-cols-1'
         >
           {[
-            { label: 'Homepage picks', value: homeRecommendations.length, icon: ShieldCheck },
             { label: 'Tracked titles', value: state.watchlist.length, icon: Film },
             { label: 'Current role', value: state.role, icon: Users },
           ].map((item) => (
@@ -125,93 +101,6 @@ export default function AdminPage() {
         </div>
 
         <div className='space-y-4'>
-          <Card
-            id='homepage-recommendations'
-            className='border-white/10 bg-slate-950/85 text-white'
-          >
-            <CardContent className='space-y-4 p-5'>
-              <div className='flex items-center justify-between'>
-                <h2 className='text-lg font-semibold'>
-                  Homepage recommendations
-                </h2>
-                <Badge variant='accent'>Staff curated</Badge>
-              </div>
-
-              <label className='block space-y-2'>
-                <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                  Movie title
-                </span>
-                <Input
-                  value={titleInput}
-                  onChange={(event) => setTitleInput(event.target.value)}
-                  placeholder='Movie title to feature on home'
-                />
-              </label>
-
-              <label className='block space-y-2'>
-                <span className='text-xs uppercase tracking-[0.18em] text-slate-400'>
-                  Curation note
-                </span>
-                <Textarea
-                  value={noteInput}
-                  onChange={(event) => setNoteInput(event.target.value)}
-                  placeholder='Reason this title should appear on homepage.'
-                />
-              </label>
-
-              <Button
-                type='button'
-                variant='accent'
-                onClick={handleAddRecommendation}
-              >
-                Add homepage recommendation
-              </Button>
-
-              {message ? (
-                <p className='text-sm text-slate-300'>{message}</p>
-              ) : null}
-
-              {homeRecommendations.length === 0 ? (
-                <p className='rounded-2xl border border-dashed border-white/10 bg-white/5 p-4 text-sm text-slate-300'>
-                  No staff picks yet. Add one above to publish on the homepage.
-                </p>
-              ) : (
-                <div className='space-y-3'>
-                  {homeRecommendations.map((item) => (
-                    <div
-                      key={item.id}
-                      className='rounded-2xl border border-white/10 bg-white/5 p-4'
-                    >
-                      <div className='flex items-start justify-between gap-3'>
-                        <div>
-                          <p className='font-semibold text-white'>
-                            {item.title}
-                          </p>
-                          <p className='text-xs text-slate-400'>
-                            Added by {item.createdByName}
-                          </p>
-                        </div>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='ghost'
-                          onClick={() => removeHomeRecommendation(item.id)}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                      {item.note ? (
-                        <p className='mt-2 text-sm text-slate-300'>
-                          {item.note}
-                        </p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
           <div id='moderation-queue'>
             <AdminReviewsPanel />
           </div>

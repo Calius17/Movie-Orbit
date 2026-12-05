@@ -14,12 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
 export default function AdminOverviewPage() {
-  const {
-    state,
-    homeRecommendations,
-    managedAccounts,
-    updateAccountRole,
-  } = useMovieOrbitState();
+  const { state, managedAccounts, updateAccountRole } = useMovieOrbitState();
   const isAdmin = state.role === 'admin';
   const [roleDrafts, setRoleDrafts] = useState<Record<string, Role>>({});
   const [roleMessage, setRoleMessage] = useState<string | null>(null);
@@ -97,14 +92,14 @@ export default function AdminOverviewPage() {
     <PageShell
       eyebrow='Staff'
       title='Staff operations overview'
-      description='A focused summary of moderation workload and homepage curation status.'
+      description='A focused summary of tracked titles, staff accounts, and moderation workload.'
     >
       <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
         {[
           { label: 'Tracked titles', value: state.watchlist.length, icon: Film },
           {
-            label: 'Homepage picks',
-            value: homeRecommendations.length,
+            label: 'Managed accounts',
+            value: managedAccounts.length,
             icon: ShieldCheck,
           },
           { label: 'Current role', value: state.role, icon: Users },
@@ -131,12 +126,6 @@ export default function AdminOverviewPage() {
           className='inline-flex h-10 items-center justify-center rounded-full border border-amber-300/30 bg-amber-500/10 px-4 text-sm text-amber-100 transition hover:bg-amber-500/20'
         >
           Open moderation queue
-        </Link>
-        <Link
-          href='/admin/recommendations'
-          className='inline-flex h-10 items-center justify-center rounded-full border border-cyan-300/25 bg-cyan-500/10 px-4 text-sm text-cyan-100 transition hover:bg-cyan-500/15'
-        >
-          Manage homepage recommendations
         </Link>
       </div>
 

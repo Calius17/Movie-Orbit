@@ -40,32 +40,6 @@ export type UserNotification = {
   actionLabel: string;
 };
 
-export type HomeRecommendation = {
-  id: string;
-  title: string;
-  note: string;
-  createdAt: number;
-  createdByEmail: string;
-  createdByName: string;
-};
-
-export type WatchPartyStatus = 'scheduled' | 'live' | 'ended';
-
-export type WatchParty = {
-  id: string;
-  code: string;
-  movieId: number | null;
-  movieTitle: string;
-  posterPath: string | null;
-  scheduledAt: string;
-  notes: string;
-  status: WatchPartyStatus;
-  hostEmail: string;
-  hostName: string;
-  guests: { email: string; name: string; joinedAt: number }[];
-  createdAt: number;
-};
-
 type DashboardState = {
   isAuthenticated: boolean;
   userId: string;
@@ -85,24 +59,6 @@ export type ManagedAccount = {
   createdAt: number;
 };
 
-type CreateWatchPartyInput = {
-  movieId: number | null;
-  movieTitle: string;
-  posterPath?: string | null;
-  scheduledAt: string;
-  notes: string;
-};
-
-const ACCOUNT_DATA_KEY = 'movie-orbit-account-data';
-const NOTIFICATION_PREFS_KEY = 'movie-orbit-notification-prefs';
-const WATCH_PARTIES_KEY = 'movie-orbit-watch-parties';
-const HOME_RECOMMENDATIONS_KEY = 'movie-orbit-home-recommendations';
-
-type NotificationPrefs = {
-  dismissedIds: string[];
-  lastSeenAt: number;
-};
-
 const defaultState: DashboardState = {
   isAuthenticated: false,
   userId: '',
@@ -115,181 +71,6 @@ const defaultState: DashboardState = {
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
-}
-
-function loadWatchParties(): WatchParty[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(WATCH_PARTIES_KEY);
-    if (!rawValue) {
-      return [];
-    }
-
-    const parsed = JSON.parse(rawValue) as Partial<WatchParty>[];
-
-    return parsed
-      .filter((party) => typeof party.movieTitle === 'string')
-      .map((party) => ({
-        id: party.id ?? crypto.randomUUID(),
-        code:
-          typeof party.code === 'string' && party.code
-            ? party.code
-            : generatePartyCode(),
-        movieId: typeof party.movieId === 'number' ? party.movieId : null,
-        movieTitle: party.movieTitle ?? 'Untitled watch party',
-        posterPath:
-          typeof party.posterPath === 'string' ? party.posterPath : null,
-        scheduledAt:
-          typeof party.scheduledAt === 'string' ? party.scheduledAt : '',
-        notes: typeof party.notes === 'string' ? party.notes : '',
-        status:
-          party.status === 'live' || party.status === 'ended'
-            ? party.status
-            : 'scheduled',
-        hostEmail: normalizeEmail(party.hostEmail ?? ''),
-        hostName: party.hostName ?? 'Host',
-        guests: Array.isArray(party.guests)
-          ? party.guests
-              .filter(
-                (
-                  guest,
-                ): guest is { email: string; name: string; joinedAt: number } =>
-                  Boolean(
-                    guest &&
-                    typeof guest.email === 'string' &&
-                    typeof guest.name === 'string',
-                  ),
-              )
-              .map((guest) => ({
-                email: normalizeEmail(guest.email),
-                name: guest.name,
-                joinedAt:
-                  typeof guest.joinedAt === 'number'
-                    ? guest.joinedAt
-                    : Date.now(),
-              }))
-          : [],
-        createdAt:
-          typeof party.createdAt === 'number' ? party.createdAt : Date.now(),
-      }));
-  } catch {
-    return [];
-  }
-}
-
-function saveWatchParties(parties: WatchParty[]) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(WATCH_PARTIES_KEY, JSON.stringify(parties));
-}
-
-function generatePartyCode() {
-  return crypto.randomUUID().slice(0, 8).toUpperCase();
-}
-
-function loadHomeRecommendations(): HomeRecommendation[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(HOME_RECOMMENDATIONS_KEY);
-    if (!rawValue) {
-      return [];
-    }
-
-    const parsed = JSON.parse(rawValue) as Partial<HomeRecommendation>[];
-
-    return parsed
-      .filter((item) => typeof item.title === 'string' && item.title.trim())
-      .map((item) => ({
-        id: item.id ?? crypto.randomUUID(),
-        title: item.title!.trim(),
-        note: typeof item.note === 'string' ? item.note : '',
-        createdAt:
-          typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
-        createdByEmail: normalizeEmail(item.createdByEmail ?? ''),
-        createdByName:
-          typeof item.createdByName === 'string' && item.createdByName
-            ? item.createdByName
-            : 'Staff',
-      }))
-      .sort((left, right) => right.createdAt - left.createdAt);
-  } catch {
-    return [];
-  }
-}
-
-function saveHomeRecommendations(recommendations: HomeRecommendation[]) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(
-    HOME_RECOMMENDATIONS_KEY,
-    JSON.stringify(recommendations),
-  );
-}
-
-function loadNotificationPrefsMap(): Record<string, NotificationPrefs> {
-  if (typeof window === 'undefined') {
-    return {};
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(NOTIFICATION_PREFS_KEY);
-    if (!rawValue) {
-      return {};
-    }
-
-    const parsed = JSON.parse(rawValue) as Record<
-      string,
-      Partial<NotificationPrefs>
-    >;
-
-    return Object.fromEntries(
-      Object.entries(parsed).map(([email, prefs]) => [
-        normalizeEmail(email),
-        {
-          dismissedIds: Array.isArray(prefs.dismissedIds)
-            ? prefs.dismissedIds
-            : [],
-          lastSeenAt:
-            typeof prefs.lastSeenAt === 'number' ? prefs.lastSeenAt : 0,
-        },
-      ]),
-    );
-  } catch {
-    return {};
-  }
-}
-
-function saveNotificationPrefsMap(map: Record<string, NotificationPrefs>) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  window.localStorage.setItem(NOTIFICATION_PREFS_KEY, JSON.stringify(map));
-}
-
-function getNotificationPrefs(email: string): NotificationPrefs {
-  const map = loadNotificationPrefsMap();
-  const normalizedEmail = normalizeEmail(email);
-
-  return map[normalizedEmail] ?? { dismissedIds: [], lastSeenAt: 0 };
-}
-
-function persistNotificationPrefs(email: string, prefs: NotificationPrefs) {
-  const map = loadNotificationPrefsMap();
-  const normalizedEmail = normalizeEmail(email);
-
-  map[normalizedEmail] = prefs;
-  saveNotificationPrefsMap(map);
 }
 
 function buildWatchlistNotifications(watchlist: WatchlistItem[]) {
@@ -474,10 +255,6 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
   const [lastNotificationSeenAt, setLastNotificationSeenAt] = useState(0);
   const [recommendations, setRecommendations] = useState<MovieResult[]>([]);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
-  const [watchParties, setWatchParties] = useState<WatchParty[]>([]);
-  const [homeRecommendations, setHomeRecommendations] = useState<
-    HomeRecommendation[]
-  >([]);
   const [watchlistLoading, setWatchlistLoading] = useState(
     Boolean(initialProfile),
   );
@@ -534,14 +311,6 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
   }, []);
 
   useEffect(() => {
-    // Remove legacy demo-auth records from browsers that used the old flow.
-    window.localStorage.removeItem('movie-orbit-accounts');
-    window.localStorage.removeItem('movie-orbit-pending-signup-plan');
-    window.localStorage.removeItem('movie-orbit-dashboard-state');
-    window.localStorage.removeItem(ACCOUNT_DATA_KEY);
-
-    setWatchParties(loadWatchParties());
-    setHomeRecommendations(loadHomeRecommendations());
     setMounted(true);
   }, []);
 
@@ -637,46 +406,8 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
     if (!state.isAuthenticated || !state.email) {
       setDismissedNotificationIds([]);
       setLastNotificationSeenAt(0);
-      return;
     }
-
-    const prefs = getNotificationPrefs(state.email);
-    setDismissedNotificationIds(prefs.dismissedIds);
-    setLastNotificationSeenAt(prefs.lastSeenAt);
   }, [mounted, state.isAuthenticated, state.email]);
-
-  useEffect(() => {
-    if (!mounted) {
-      return;
-    }
-
-    saveWatchParties(watchParties);
-  }, [mounted, watchParties]);
-
-  useEffect(() => {
-    if (!mounted) {
-      return;
-    }
-
-    saveHomeRecommendations(homeRecommendations);
-  }, [mounted, homeRecommendations]);
-
-  useEffect(() => {
-    if (!mounted || !state.isAuthenticated || !state.email) {
-      return;
-    }
-
-    persistNotificationPrefs(state.email, {
-      dismissedIds: dismissedNotificationIds,
-      lastSeenAt: lastNotificationSeenAt,
-    });
-  }, [
-    mounted,
-    state.isAuthenticated,
-    state.email,
-    dismissedNotificationIds,
-    lastNotificationSeenAt,
-  ]);
 
   const favoriteGenres = useMemo(
     () => buildGenreIds(state.watchlist),
@@ -904,240 +635,6 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
       setWatchlistError(message);
       return { ok: false, message };
     }
-  }
-
-  function createWatchParty(input: CreateWatchPartyInput) {
-    if (!state.isAuthenticated || !state.email) {
-      return { ok: false, message: 'Log in to create a watch party.' };
-    }
-
-    if (state.role !== 'user') {
-      return {
-        ok: false,
-        message: 'Watch party is available for user accounts only.',
-      };
-    }
-
-    if (!input.movieTitle.trim()) {
-      return { ok: false, message: 'Pick a movie title for the party.' };
-    }
-
-    if (!input.scheduledAt) {
-      return { ok: false, message: 'Choose a date and time for the party.' };
-    }
-
-    const party: WatchParty = {
-      id: crypto.randomUUID(),
-      code: generatePartyCode(),
-      movieId: input.movieId,
-      movieTitle: input.movieTitle.trim(),
-      posterPath: input.posterPath ?? null,
-      scheduledAt: input.scheduledAt,
-      notes: input.notes.trim(),
-      status: 'scheduled',
-      hostEmail: state.email,
-      hostName: state.accountName,
-      guests: [
-        {
-          email: state.email,
-          name: state.accountName,
-          joinedAt: Date.now(),
-        },
-      ],
-      createdAt: Date.now(),
-    };
-
-    setWatchParties((current) => [party, ...current]);
-    setNotification(`Watch party created for ${party.movieTitle}.`);
-
-    return { ok: true, message: `Party code ${party.code}` };
-  }
-
-  function joinWatchParty(code: string) {
-    if (!state.isAuthenticated || !state.email) {
-      return { ok: false, message: 'Log in to join a watch party.' };
-    }
-
-    if (state.role !== 'user') {
-      return {
-        ok: false,
-        message: 'Watch party is available for user accounts only.',
-      };
-    }
-
-    const normalizedCode = code.trim().toUpperCase();
-    if (!normalizedCode) {
-      return { ok: false, message: 'Enter a party code.' };
-    }
-
-    const party = watchParties.find((item) => item.code === normalizedCode);
-    if (!party) {
-      return { ok: false, message: 'Party code not found.' };
-    }
-
-    const alreadyJoined = party.guests.some(
-      (guest) => guest.email === state.email,
-    );
-
-    if (alreadyJoined) {
-      return { ok: false, message: 'You are already in this party.' };
-    }
-
-    setWatchParties((current) =>
-      current.map((item) =>
-        item.id === party.id
-          ? {
-              ...item,
-              guests: [
-                ...item.guests,
-                {
-                  email: state.email,
-                  name: state.accountName,
-                  joinedAt: Date.now(),
-                },
-              ],
-            }
-          : item,
-      ),
-    );
-
-    setNotification(`Joined watch party ${party.code}.`);
-    return { ok: true, message: `Joined ${party.movieTitle}.` };
-  }
-
-  function updateWatchPartyStatus(id: string, status: WatchPartyStatus) {
-    if (!state.isAuthenticated || !state.email) {
-      return { ok: false, message: 'Log in to manage a watch party.' };
-    }
-
-    if (state.role !== 'user') {
-      return {
-        ok: false,
-        message: 'Watch party is available for user accounts only.',
-      };
-    }
-
-    const party = watchParties.find((item) => item.id === id);
-    if (!party) {
-      return { ok: false, message: 'Watch party not found.' };
-    }
-
-    if (party.hostEmail !== state.email) {
-      return { ok: false, message: 'Only the host can update this party.' };
-    }
-
-    setWatchParties((current) =>
-      current.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status,
-            }
-          : item,
-      ),
-    );
-
-    return { ok: true, message: `Party marked ${status}.` };
-  }
-
-  function leaveWatchParty(id: string) {
-    if (!state.isAuthenticated || !state.email) {
-      return { ok: false, message: 'Log in to leave a watch party.' };
-    }
-
-    if (state.role !== 'user') {
-      return {
-        ok: false,
-        message: 'Watch party is available for user accounts only.',
-      };
-    }
-
-    const party = watchParties.find((item) => item.id === id);
-    if (!party) {
-      return { ok: false, message: 'Watch party not found.' };
-    }
-
-    if (party.hostEmail === state.email) {
-      return { ok: false, message: 'Hosts should end the party instead.' };
-    }
-
-    setWatchParties((current) =>
-      current.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              guests: item.guests.filter(
-                (guest) => guest.email !== state.email,
-              ),
-            }
-          : item,
-      ),
-    );
-
-    return { ok: true, message: 'Left the party.' };
-  }
-
-  function addHomeRecommendation(title: string, note: string) {
-    if (!state.isAuthenticated || !state.email) {
-      return { ok: false, message: 'Log in to add homepage recommendations.' };
-    }
-
-    const isStaff = state.role === 'admin' || state.role === 'moderator';
-    if (!isStaff) {
-      return {
-        ok: false,
-        message: 'Only admin or moderator accounts can add homepage picks.',
-      };
-    }
-
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      return { ok: false, message: 'Enter a movie title.' };
-    }
-
-    const exists = homeRecommendations.some(
-      (item) => item.title.toLowerCase() === trimmedTitle.toLowerCase(),
-    );
-    if (exists) {
-      return { ok: false, message: 'This title is already in homepage picks.' };
-    }
-
-    const recommendation: HomeRecommendation = {
-      id: crypto.randomUUID(),
-      title: trimmedTitle,
-      note: note.trim(),
-      createdAt: Date.now(),
-      createdByEmail: state.email,
-      createdByName: state.accountName,
-    };
-
-    setHomeRecommendations((current) => [recommendation, ...current]);
-    setNotification(`${trimmedTitle} added to homepage recommendations.`);
-
-    return { ok: true, message: 'Homepage recommendation added.' };
-  }
-
-  function removeHomeRecommendation(id: string) {
-    if (!state.isAuthenticated || !state.email) {
-      return {
-        ok: false,
-        message: 'Log in to remove homepage recommendations.',
-      };
-    }
-
-    const isStaff = state.role === 'admin' || state.role === 'moderator';
-    if (!isStaff) {
-      return {
-        ok: false,
-        message: 'Only admin or moderator accounts can remove homepage picks.',
-      };
-    }
-
-    setHomeRecommendations((current) =>
-      current.filter((item) => item.id !== id),
-    );
-
-    return { ok: true, message: 'Homepage recommendation removed.' };
   }
 
   async function updateAccountRole(email: string, role: Role) {
@@ -1383,16 +880,8 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
     watchlistLoading,
     watchlistError,
     refreshWatchlist: loadWatchlist,
-    homeRecommendations,
     managedAccounts,
     updateAccountRole,
-    addHomeRecommendation,
-    removeHomeRecommendation,
-    watchParties,
-    createWatchParty,
-    joinWatchParty,
-    updateWatchPartyStatus,
-    leaveWatchParty,
     notifications,
     unreadNotificationCount,
     dismissNotification,

@@ -4,7 +4,10 @@ import { getApiSession } from '@/lib/api-auth';
 import {
   buildGenreNameMap,
   buildGenreProfile,
+  collectOwnedTmdbIds,
+  excludeOwnedCandidates,
   explainReason,
+  isColdStart,
   pickTopGenres,
   scoreCandidate,
   type RecommendationItem,
@@ -39,7 +42,7 @@ type CandidateMeta = {
 
 function getTmdbCredentials() {
   const apiKey =
-    process.env.TMDB_API_KEY ?? process.env.NEXT_PUBLIC_TMDB_API_KEY;
+    process.env.TMDB_API_KEY;
   const bearerToken =
     process.env.TMDB_BEARER_TOKEN ?? process.env.TMDB_API_READ_ACCESS_TOKEN;
 
@@ -180,7 +183,7 @@ export async function GET() {
 
   // Cold start: no watchlist and no ratings yet, so show trending titles and
   // explain how to unlock personalised picks.
-  if (items.length === 0 && reviews.length === 0) {
+  if (isColdStart(items, reviews)) {
     try {
       const recommendations = await loadTrending();
 
@@ -288,11 +291,7 @@ export async function GET() {
     }),
   );
 
-  const excludedIds = new Set<number>([
-    ...items.map((item) => item.tmdbId),
-    ...reviews.map((review) => review.tmdbId),
-    ...seeds.map((seed) => seed.tmdbId),
-  ]);
+  const excludedIds = collectOwnedTmdbIds(items, reviews);
 
   const candidates = new Map<number, CandidateMeta>();
   let hadError = false;
@@ -313,11 +312,7 @@ export async function GET() {
       ? (seeds[index - discoverRequests.length] ?? null)
       : null;
 
-    result.value.forEach((movie) => {
-      if (excludedIds.has(movie.id)) {
-        return;
-      }
-
+    excludeOwnedCandidates(result.value, excludedIds).forEach((movie) => {
       const existing = candidates.get(movie.id);
       if (!existing) {
         candidates.set(movie.id, {
