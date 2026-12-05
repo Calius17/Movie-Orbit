@@ -12,6 +12,7 @@ import {
   Star,
 } from 'lucide-react';
 
+import { MovieAvailability } from '@/components/movie-availability';
 import { MovieReviews } from '@/components/movie-reviews';
 import { MovieRail } from '@/components/movie-gallery';
 import { MovieTrackingCard } from '@/components/movie-tracking-card';
@@ -347,6 +348,8 @@ export function MovieDetailPage({ movieId }: { movieId: number }) {
           </CardContent>
         </Card>
       </section>
+
+      <MovieAvailability movieId={movie.id} />
 
       <MovieReviews tmdbId={movie.id} movieTitle={movie.title} />
 
