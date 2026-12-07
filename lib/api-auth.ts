@@ -20,11 +20,15 @@ export async function getApiSession(): Promise<ApiSession> {
     return { supabase, user: null, profile: null };
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .maybeSingle();
+
+  if (profileError) {
+    console.error('Failed to load profile for API session:', profileError);
+  }
 
   return { supabase, user, profile: profile ?? null };
 }

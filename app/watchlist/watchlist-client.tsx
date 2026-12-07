@@ -307,7 +307,7 @@ export function WatchlistClient() {
             <div className='grid gap-4 md:grid-cols-2 2xl:grid-cols-3'>
               {state.watchlist.map((movie) => (
                 <WatchlistCard
-                  key={`${movie.id}:${movie.notes}`}
+                  key={movie.id}
                   movie={movie}
                   canStartParty={state.role === 'user'}
                   onUpdate={updateWatchlistItem}

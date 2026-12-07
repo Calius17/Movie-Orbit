@@ -34,8 +34,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (!/^\d+$/.test(id)) {
+    return NextResponse.json({ error: 'Invalid movie id.' }, { status: 400 });
+  }
   const movieId = Number(id);
-  if (!Number.isFinite(movieId)) {
+  if (!Number.isSafeInteger(movieId) || movieId <= 0) {
     return NextResponse.json({ error: 'Invalid movie id.' }, { status: 400 });
   }
 
@@ -56,13 +59,21 @@ export async function GET(
   }
   url.searchParams.set('language', 'en-US');
 
-  const response = await fetch(url.toString(), {
-    headers: {
-      Accept: 'application/json',
-      ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
-    },
-    next: { revalidate: 0 },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      headers: {
+        Accept: 'application/json',
+        ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+      },
+      next: { revalidate: 0 },
+    });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to reach TMDB.' },
+      { status: 502 },
+    );
+  }
 
   if (!response.ok) {
     const tmdbError = (await response.json().catch(() => null)) as {
@@ -74,7 +85,13 @@ export async function GET(
     );
   }
 
-  const movie = (await response.json()) as TmdbMovieDetails;
+  const movie = (await response.json().catch(() => null)) as TmdbMovieDetails | null;
+  if (!movie) {
+    return NextResponse.json(
+      { error: 'Invalid response from TMDB.' },
+      { status: 502 },
+    );
+  }
   return NextResponse.json({
     id: movie.id,
     title: movie.title,

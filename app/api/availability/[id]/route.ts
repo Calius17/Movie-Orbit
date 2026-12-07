@@ -121,13 +121,21 @@ export async function GET(
     url.searchParams.set('api_key', apiKey);
   }
 
-  const response = await fetch(url.toString(), {
-    headers: {
-      Accept: 'application/json',
-      ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
-    },
-    next: { revalidate: CACHE_SECONDS },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      headers: {
+        Accept: 'application/json',
+        ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+      },
+      next: { revalidate: CACHE_SECONDS },
+    });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to reach TMDB.' },
+      { status: 502 },
+    );
+  }
 
   if (!response.ok) {
     const tmdbError = (await response.json().catch(() => null)) as {

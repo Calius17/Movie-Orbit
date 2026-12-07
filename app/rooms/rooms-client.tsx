@@ -124,14 +124,7 @@ export function RoomsClient() {
   }, [supabase]);
 
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      await fetchRooms();
-      if (!active) return;
-    })();
-    return () => {
-      active = false;
-    };
+    void fetchRooms();
   }, [fetchRooms]);
 
   async function handleRefresh() {
