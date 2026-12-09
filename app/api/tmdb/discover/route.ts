@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
         Accept: 'application/json',
         ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
       },
-      next: { revalidate: 0 },
+      next: { revalidate: 300 },
     });
   } catch {
     return NextResponse.json(

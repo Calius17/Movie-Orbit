@@ -173,3 +173,21 @@ All three must pass before deployment. Manual coverage is documented in
 - `supabase/` — schema, grants, and future migrations
 - `tests/` — Vitest unit tests
 - `docs/` — test plan and supporting documentation
+
+## Fixes & Improvements
+
+### Bug Fixes
+- **Premium plan toggle (`app/premium/page.tsx`)**: Fixed the inverted `disabled` condition on the "Switch to Free" button so users on Ad-free can switch back to Free.
+- **Watchlist card state (`app/watchlist/watchlist-client.tsx`)**: Replaced the mutable `key` (`movie.id:movie.notes`) with `movie.id` so saving notes no longer remounts cards or clears feedback.
+- **Movie route validation (`app/movie/[id]/page.tsx`)**: Validated `id` as a positive integer and called `notFound()` for invalid URLs.
+- **Search race condition & rating guard (`components/tmdb-search.tsx`)**: Added `AbortController` to cancel stale debounced searches and guarded `movie.rating.toFixed(1)` against non-numeric values.
+- **Cleanup & security (`components/movie-orbit-state.tsx`, `components/movie-detail-page.tsx`, `app/rooms/rooms-client.tsx`)**: Cleared `setTimeout` handles on unmount, added `noopener,noreferrer` to `window.open`, and removed an ineffective post-await unmount guard.
+- **API & auth hardening (`app/api/tmdb/*`, `app/api/availability/[id]`, `app/api/reviews`, `lib/api-auth.ts`)**:
+  - Enforced strict positive-integer validation on movie `id` and `genres` query params.
+  - Wrapped external TMDB `fetch` calls in `try/catch` and handled invalid JSON responses (returning `502` instead of unhandled `500`s).
+  - Distinguished `PGRST116` (`404`) from database errors (`500`) in `PATCH /api/reviews`.
+  - Logged profile query errors in `getApiSession` instead of silently ignoring them.
+
+### Improvements
+- **Branded 404 & error boundaries (`app/not-found.tsx`, `app/error.tsx`)**: Added custom dark glassmorphic Not Found and Error pages with recovery actions.
+- **TMDB response caching (`app/api/tmdb/*`)**: Added `next: { revalidate }` caching (`3600s` for movie details, `300s` for search and discover) to reduce latency and avoid TMDB rate limits.

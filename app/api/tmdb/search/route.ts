@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
           ? { Authorization: `Bearer ${tmdbBearerToken}` }
           : {}),
       },
-      next: { revalidate: 0 },
+      next: { revalidate: 300 },
     });
   } catch {
     return NextResponse.json(
