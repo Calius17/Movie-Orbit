@@ -34,6 +34,7 @@ export function TmdbSearch({ onAddMovie }: TmdbSearchProps) {
       return;
     }
 
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
         setIsLoading(true);
@@ -41,6 +42,7 @@ export function TmdbSearch({ onAddMovie }: TmdbSearchProps) {
 
         const response = await fetch(
           `/api/tmdb/search?q=${encodeURIComponent(query.trim())}`,
+          { signal: controller.signal },
         );
 
         const payload = (await response.json()) as {
@@ -52,18 +54,28 @@ export function TmdbSearch({ onAddMovie }: TmdbSearchProps) {
           throw new Error(payload.error ?? 'Search failed.');
         }
 
-        setResults(payload.results ?? []);
+        if (!controller.signal.aborted) {
+          setResults(payload.results ?? []);
+        }
       } catch (err) {
+        if (controller.signal.aborted) {
+          return;
+        }
         const message =
           err instanceof Error ? err.message : 'Unexpected search error.';
         setError(message);
         setResults([]);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       }
     }, 300);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   return (
@@ -141,7 +153,9 @@ export function TmdbSearch({ onAddMovie }: TmdbSearchProps) {
                   </h3>
                   <span className='inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2 py-1 text-xs text-amber-200'>
                     <Star className='h-3.5 w-3.5 fill-current' />
-                    {movie.rating.toFixed(1)}
+                    {typeof movie.rating === 'number' && Number.isFinite(movie.rating)
+                      ? movie.rating.toFixed(1)
+                      : 'N/A'}
                   </span>
                 </div>
                 <p className='text-xs text-slate-400'>

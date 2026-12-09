@@ -221,9 +221,21 @@ export async function PATCH(request: NextRequest) {
     .select('*')
     .single();
 
-  if (error || !data) {
+  if (error) {
     return NextResponse.json(
-      { error: 'Could not update this review.' },
+      {
+        error:
+          error.code === 'PGRST116'
+            ? 'Review not found.'
+            : 'Could not update this review.',
+      },
+      { status: error.code === 'PGRST116' ? 404 : 500 },
+    );
+  }
+
+  if (!data) {
+    return NextResponse.json(
+      { error: 'Review not found.' },
       { status: 404 },
     );
   }

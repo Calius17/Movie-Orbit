@@ -332,16 +332,22 @@ function useMovieOrbitStore(initialProfile: SessionProfile | null) {
 
       // Supabase holds its auth lock during this callback, so defer the
       // profile query until after the callback returns.
-      window.setTimeout(() => {
+      const timeoutId = window.setTimeout(() => {
         void (async () => {
           const profile = await fetchSessionProfile(user);
           setState(buildStateFromProfile(profile));
         })();
       }, 0);
+      timeoutIds.push(timeoutId);
     });
+
+    const timeoutIds: number[] = [];
 
     return () => {
       subscription.unsubscribe();
+      for (const id of timeoutIds) {
+        window.clearTimeout(id);
+      }
     };
   }, []);
 

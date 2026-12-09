@@ -210,7 +210,7 @@ export default function PremiumPage() {
                   type='button'
                   variant={!isAdFree ? 'accent' : 'outline'}
                   className='px-4'
-                  disabled={isAdFree || busyPlan !== null}
+                  disabled={!isAdFree || busyPlan !== null}
                   onClick={() => handlePlanChange('free')}
                 >
                   {busyPlan === 'free' ? 'Switching...' : 'Switch to Free'}

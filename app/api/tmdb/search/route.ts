@@ -41,16 +41,24 @@ export async function GET(request: NextRequest) {
   url.searchParams.set('language', 'en-US');
   url.searchParams.set('page', '1');
 
-  const response = await fetch(url.toString(), {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      ...(tmdbBearerToken
-        ? { Authorization: `Bearer ${tmdbBearerToken}` }
-        : {}),
-    },
-    next: { revalidate: 0 },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        ...(tmdbBearerToken
+          ? { Authorization: `Bearer ${tmdbBearerToken}` }
+          : {}),
+      },
+      next: { revalidate: 300 },
+    });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to reach TMDB.' },
+      { status: 502 },
+    );
+  }
 
   if (!response.ok) {
     const tmdbError = (await response.json().catch(() => null)) as {
@@ -67,7 +75,15 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const data = (await response.json()) as { results?: TmdbMovie[] };
+  const data = (await response.json().catch(() => null)) as {
+    results?: TmdbMovie[];
+  } | null;
+  if (!data) {
+    return NextResponse.json(
+      { error: 'Invalid response from TMDB.' },
+      { status: 502 },
+    );
+  }
 
   const results = (data.results ?? []).slice(0, 10).map((movie) => ({
     id: movie.id,

@@ -273,6 +273,7 @@ export function MovieDetailPage({ movieId }: { movieId: number }) {
                   window.open(
                     `https://www.themoviedb.org/movie/${movie.id}`,
                     '_blank',
+                    'noopener,noreferrer',
                   )
                 }
               >
